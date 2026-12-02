@@ -18,6 +18,25 @@ const STRIPPED = new Set([
   ATTR_COVERED,
 ]);
 
+// The only attributes a remembered shape keeps: what lays it out
+const LAYOUT = new Set([
+  "class",
+  "style",
+  "width",
+  "height",
+  "colspan",
+  "rowspan",
+  "span",
+  "cols",
+  "rows",
+  "size",
+  "type",
+  "dir",
+  "hidden",
+  "open",
+  "role",
+]);
+
 export const fill = (value: string) =>
   value.replace(/[A-Z]/g, "X").replace(/[a-z]/g, "x").replace(/\d/g, "0");
 
@@ -62,13 +81,15 @@ function sanitize(root: ParentNode) {
       continue;
     }
 
-    for (const { name, value } of [...element.attributes]) {
+    for (const { name } of [...element.attributes]) {
       const lower = name.toLowerCase();
-      const unsafe =
-        lower.startsWith("on") ||
-        STRIPPED.has(lower) ||
-        (lower.endsWith("href") && /^\s*javascript:/i.test(value));
-      if (unsafe) element.removeAttribute(name);
+      // A remembered shape is layout only: anything else (href, title, id, aria-*, data-*,
+      // placeholder, datetime, ...) can carry who was signed in, and forgetShapes() can't
+      // scrub what's already written
+      const keep =
+        (LAYOUT.has(lower) || lower.startsWith("skullet-")) &&
+        !STRIPPED.has(lower);
+      if (!keep) element.removeAttribute(name);
     }
 
     if (element.localName === "img") element.setAttribute("alt", "");
@@ -149,5 +170,5 @@ const hash = (value: string) => {
 /** Identifies content by its page and the shape of its top two levels — the parts that rarely hang on data. */
 export function autoKey(element: Element): string | null {
   const shape = signature(element, 2);
-  return shape ? `${location.pathname}|${hash(shape)}` : null;
+  return shape ? `${hash(location.pathname)}|${hash(shape)}` : null;
 }
