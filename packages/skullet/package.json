@@ -38,6 +38,14 @@
       "import": "./dist/react/index.mjs",
       "require": "./dist/react/index.js"
     },
+    "./react/client": {
+      "types": {
+        "import": "./dist/react/client.d.mts",
+        "require": "./dist/react/client.d.ts"
+      },
+      "import": "./dist/react/client.mjs",
+      "require": "./dist/react/client.js"
+    },
     "./vue": {
       "types": {
         "import": "./dist/vue/index.d.mts",
@@ -91,7 +99,8 @@
   },
   "sideEffects": [
     "*.css",
-    "./dist/element/*"
+    "./dist/element/*",
+    "./dist/react/index.*"
   ],
   "files": [
     "dist",

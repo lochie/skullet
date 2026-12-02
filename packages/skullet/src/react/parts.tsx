@@ -14,14 +14,13 @@ import {
   fadeIn,
   fadeOut,
   Ghost,
-  INLINE_SCRIPT,
-  INLINE_STUB,
   Memory,
   removeStyles,
   SKULLET_CSS,
   type MemoryOptions,
   type PaneBox,
 } from "../lib";
+import { bootScript } from "./boot-script";
 import { useBoot, useReveal, useSkullet } from "./config";
 
 export const useIsomorphicLayoutEffect =
@@ -114,9 +113,10 @@ export const Loading = ({
   // Only server HTML needs it — React never runs a script it renders, and React 19 errors on one
   const serverRendered = useServerRendered();
   // The full script once a page, where a provider keeps count; the client never runs it, so a different pick there is harmless
-  let script = INLINE_SCRIPT;
-  if (serverRendered && boot) {
-    if (boot.sent) script = INLINE_STUB;
+  const scripts = bootScript();
+  let script = scripts?.full;
+  if (serverRendered && boot && scripts) {
+    if (boot.sent) script = scripts.stub;
     boot.sent = true;
   }
 
@@ -135,7 +135,7 @@ export const Loading = ({
         <div {...{ [ATTR_SNAPSHOT]: "" }} />
         <div {...{ [ATTR_LAYER]: "" }} />
       </div>
-      {serverRendered && (
+      {serverRendered && script && (
         <script
           nonce={nonce}
           suppressHydrationWarning

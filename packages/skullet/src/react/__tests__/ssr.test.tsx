@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { SkeletonBox, Skeleton } from "../Skeleton";
+import { SkeletonBox, Skeleton } from "..";
 
 type User = { name: string };
 

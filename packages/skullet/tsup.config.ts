@@ -32,6 +32,7 @@ export default defineConfig((options) => {
     {
       entry: {
         "react/index": "src/react/index.ts",
+        "react/client": "src/react/client.ts",
       },
       format: ["cjs", "esm"],
       dts: true,

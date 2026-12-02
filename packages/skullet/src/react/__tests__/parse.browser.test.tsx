@@ -3,9 +3,8 @@ import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { bonesIn } from "@skullet/test-cases";
 import { afterEach, expect, it, vi } from "vitest";
-import { Skeleton } from "../Skeleton";
+import { Skeleton, SkulletProvider } from "..";
 import { INLINE_SCRIPT, INLINE_STUB, SKULLET_CSS } from "../../lib";
-import { SkulletProvider } from "../config";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
