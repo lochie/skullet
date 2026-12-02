@@ -1,8 +1,13 @@
 // Real localStorage: under Node 25, happy-dom's is shadowed by Node's own
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bonesIn } from "@skullet/test-cases";
 import { Reveal } from "../reveal";
-import { forgetShapes, recallShape, rememberShape } from "../shapes";
+import {
+  forgetShapes,
+  persistShapes,
+  recallShape,
+  rememberShape,
+} from "../shapes";
 import { restore } from "../snapshot";
 
 const mount = (html: string) => {
@@ -11,9 +16,24 @@ const mount = (html: string) => {
   return element;
 };
 
+beforeEach(() => persistShapes(true));
+
 afterEach(() => {
   document.body.replaceChildren();
   forgetShapes();
+  persistShapes(false);
+});
+
+describe("by default", () => {
+  it("remembers for this visit and stores nothing", () => {
+    persistShapes(false);
+    rememberShape("profile", mount(`<p>Ada Lovelace</p>`));
+    expect(recallShape("profile")).toContain("Ada Lovelace");
+    expect(localStorage.getItem("skullet:shapes")).toBeNull();
+
+    forgetShapes({ persisted: false });
+    expect(recallShape("profile")).toBeNull();
+  });
 });
 
 const html = (markup: string) => {

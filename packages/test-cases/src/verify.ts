@@ -234,6 +234,7 @@ export function verifyRecall(
 ): Result {
   stageFor(testCase, stage);
   t.forgetShapes();
+  t.persistShapes(persisted);
   const reveal = new t.Reveal(stage, { id: `case:${testCase.label}` });
   const content = sizeOf(reveal.show(fragment(testCase.html)));
   // Leaves only what was stored, with the text replaced
@@ -244,6 +245,7 @@ export function verifyRecall(
   if (!bonesIn(loading).length) failures.push("no bones drawn");
   reveal.destroy();
   t.forgetShapes();
+  t.persistShapes(false);
   return result(failures, `${content.height}px either side`);
 }
 

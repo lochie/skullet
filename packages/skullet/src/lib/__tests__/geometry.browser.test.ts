@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { CHECKS, GEOMETRY_CASES } from "@skullet/test-cases";
-import { forgetShapes, Ghost, Reveal } from "..";
+import { forgetShapes, Ghost, persistShapes, Reveal } from "..";
 
-const api = { Ghost, Reveal, forgetShapes };
+const api = { Ghost, Reveal, forgetShapes, persistShapes };
 
 afterEach(() => {
   document.body.replaceChildren();

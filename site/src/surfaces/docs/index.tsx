@@ -189,6 +189,11 @@ const API: [title: string, rows: Row[]][] = [
     [
       ["forgetShapes()", "", "Clears every remembered shape, as on sign-out."],
       [
+        "persistShapes(on)",
+        "",
+        "Keeps remembered shapes in localStorage for the next visit too.",
+      ],
+      [
         "createSkeletonBox(options)",
         "HTMLSpanElement",
         "A SkeletonBox for vanilla JavaScript.",
@@ -475,11 +480,13 @@ Avatar.Skeleton = () => <SkeletonBox width={40} height={40} radius="50%" />;`}
       />
       <Callout>
         <p>
-          Shapes stay in <code>localStorage</code> after sign-out, so the next
-          person on the device would see the outline of the last one’s inbox.
-          Call <code>forgetShapes()</code> on sign-out to clear them. To
-          remember nothing, set <code>remember={"{false}"}</code> on the
-          provider or a skeleton.
+          Shapes last as long as the page. With{" "}
+          <code>persistShapes(true)</code> they stay in{" "}
+          <code>localStorage</code> after sign-out too, so the next person on
+          the device would see the outline of the last one’s inbox: call{" "}
+          <code>forgetShapes()</code> on sign-out to clear them. To remember
+          nothing, set <code>remember={"{false}"}</code> on the provider or a
+          skeleton.
         </p>
       </Callout>
     </Section>

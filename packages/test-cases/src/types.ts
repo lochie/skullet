@@ -13,6 +13,7 @@ export type SkulletApi = {
     destroy: () => void;
   };
   forgetShapes: (options?: { persisted?: boolean }) => void;
+  persistShapes: (on: boolean) => void;
 };
 
 export type Result = {

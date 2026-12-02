@@ -5,6 +5,7 @@ import {
   addStyles,
   forgetShapes,
   Ghost,
+  persistShapes,
   Reveal,
   removeStyles,
   type TextBottom,
@@ -36,7 +37,7 @@ import { ScopedThemesDemo } from "@/demos/scoped-themes";
 import { SkeletonSourcesDemo } from "@/demos/skeleton-sources";
 import { StatesDemo } from "@/demos/states";
 
-const api = { Ghost, Reveal, forgetShapes };
+const api = { Ghost, Reveal, forgetShapes, persistShapes };
 
 const SECTIONS = [
   ["states", "Empty and error"],

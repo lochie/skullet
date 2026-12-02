@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bonesIn, settle as settled } from "@skullet/test-cases";
 import { Skeleton, SkeletonBox } from "../Skeleton";
-import { FADE_DURATION, forgetShapes } from "../../lib";
+import { FADE_DURATION, forgetShapes, persistShapes } from "../../lib";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -234,6 +234,7 @@ describe("Skeleton", () => {
     );
     vi.spyOn(console, "warn").mockImplementation(() => {});
 
+    persistShapes(true);
     render(ui(ADA));
     const shown = reveal().offsetHeight;
     unmount();
@@ -244,6 +245,7 @@ describe("Skeleton", () => {
       container.querySelector("[skullet-snapshot]")?.textContent,
     ).not.toContain("Ada");
     expect(reveal().offsetHeight).toBe(shown);
+    persistShapes(false);
   });
 
   it("suggests a sample, shaped from the first data it sees", () => {

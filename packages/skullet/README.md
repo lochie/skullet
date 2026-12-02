@@ -274,7 +274,8 @@ Skullet uses the best it has, in this order:
 
 1. The data on screen, when you force `loading` over it.
 2. The data it last showed under the same `id`, so a reload is exact.
-3. The shape remembered from a previous visit.
+3. The shape remembered earlier in this visit, or from a previous one if you
+   turned that on.
 4. Your `sample`.
 5. Plain children, rendered without their data.
 6. A few generic lines, with a warning in development.
@@ -283,8 +284,10 @@ In development, skullet warns when a skeleton and its content differ in size,
 and when data-driven content has no `sample` it logs one for you to paste, with
 your data's keys and lengths and every value replaced.
 
-Remembered shapes keep layout, never content: text is replaced with filler,
-and media sources and form values are dropped. Clear them on sign-out:
+Remembered shapes last as long as the page. To keep them for the next visit
+too, in `localStorage`, call `persistShapes(true)` once at startup. Stored
+shapes keep layout, never content: text is replaced with filler, and only the
+attributes that lay a page out are kept. Clear them on sign-out:
 
 ```ts
 import { forgetShapes } from "skullet";

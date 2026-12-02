@@ -39,6 +39,35 @@ describe("serialize", () => {
     const html = serialize(mount(`<input value="secret">`), false);
     expect(html).not.toContain("secret");
   });
+
+  it("keeps layout only, not who was signed in", () => {
+    const html = serialize(
+      mount(
+        `<a id="profile-link" href="https://instagram.com/alice" aria-label="Open @alice" title="alice" data-user-id="42" class="card">alice</a>`,
+      ),
+      true,
+    );
+    expect(html).not.toContain("instagram.com");
+    expect(html).not.toContain("alice");
+    expect(html).not.toContain("profile-link");
+    expect(html).not.toContain("42");
+    expect(html).toContain('class="card"');
+  });
+
+  it("keeps only attributes that lay it out", () => {
+    const html = serialize(
+      mount(
+        `<input placeholder="Search alice's files" name="q" type="text"><time datetime="2026-12-02">x</time><table><tr><td colspan="2" lang="en" cite="alice" style="width: 10px">x</td></tr></table>`,
+      ),
+      true,
+    );
+    expect(html).not.toMatch(
+      /alice|placeholder|datetime|2026|name=|lang=|cite=/,
+    );
+    expect(html).toContain('type="text"');
+    expect(html).toContain('colspan="2"');
+    expect(html).toContain("width: 10px");
+  });
 });
 
 describe("restore", () => {
@@ -68,6 +97,13 @@ describe("autoKey", () => {
 
   it("has nothing to key on an empty element", () => {
     expect(autoKey(mount(""))).toBeNull();
+  });
+
+  it("doesn't keep the page's path, which can name what was open", () => {
+    history.replaceState(null, "", "/projects/alice-roadmap");
+    const key = autoKey(mount(`<div class="card"><span></span></div>`));
+    expect(key).not.toContain("alice");
+    expect(key).not.toContain("projects");
   });
 });
 

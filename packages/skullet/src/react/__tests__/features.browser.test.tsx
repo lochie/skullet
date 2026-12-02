@@ -1,11 +1,11 @@
 import { act, Suspense, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { bonesIn } from "@skullet/test-cases";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SkulletProvider } from "../config";
 import { Skeleton } from "../Skeleton";
 import { SkeletonSuspense } from "../Suspense";
-import { forgetShapes, setDebug } from "../../lib";
+import { forgetShapes, persistShapes, setDebug } from "../../lib";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -67,6 +67,15 @@ const reveal = () => container.querySelector<HTMLElement>("[skullet-reveal]")!;
 
 describe("remember", () => {
   const stored = () => localStorage.getItem("skullet:shapes");
+  beforeEach(() => persistShapes(true));
+  afterEach(() => persistShapes(false));
+
+  it("stores nothing across visits unless asked", () => {
+    persistShapes(false);
+    render(ui(true));
+    expect(stored()).toBeNull();
+  });
+
   const ui = (provided: boolean, own?: boolean) => (
     <SkulletProvider remember={provided}>
       <Skeleton id="profile" data={ADA} remember={own}>
