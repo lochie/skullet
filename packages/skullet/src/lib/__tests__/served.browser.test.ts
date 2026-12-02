@@ -65,3 +65,35 @@ it("hides a painted chip's own colour from the first paint, without touching its
   expect(chip.hasAttribute("skullet-covered")).toBe(true);
   expect(document.adoptedStyleSheets).toHaveLength(sheets);
 });
+
+it("lets go of a server-rendered skeleton's cover when the skeleton leaves before Ghost takes over", async () => {
+  const { addStyles, INLINE_SCRIPT } = await import("..");
+  addStyles();
+  const sheets = document.adoptedStyleSheets.length;
+  const host = document.body.appendChild(document.createElement("div"));
+  host.innerHTML = `<div skullet-loading><div skullet-ghost><span class="chip" style="display: inline-block; padding: 4px 8px; background: rgb(47 111 237)"><span>On</span></span></div><div skullet-layer></div></div>`;
+  const root = host.firstElementChild as HTMLElement;
+  const script = document.createElement("script");
+  script.textContent = INLINE_SCRIPT;
+  root.after(script);
+  await new Promise<void>((resolve) => {
+    const after = new ResizeObserver(() => {
+      after.disconnect();
+      resolve();
+    });
+    after.observe(root);
+  });
+  expect(getComputedStyle(host.querySelector(".chip")!).visibility).toBe(
+    "hidden",
+  );
+
+  // The framework puts other content where the skeleton was (a client render, a navigation): no Ghost ever adopts it
+  host.innerHTML = `<div><div><span>Content in the same place</span></div></div>`;
+  const content = host.querySelector("span")!;
+  await new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve)),
+  );
+
+  expect(getComputedStyle(content).visibility).toBe("visible");
+  expect(document.adoptedStyleSheets).toHaveLength(sheets);
+});
