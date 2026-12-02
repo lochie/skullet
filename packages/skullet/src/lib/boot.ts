@@ -45,7 +45,11 @@ function boot(script: Element | null) {
     );
 
   const draw = () => {
-    if (!layer.isConnected || root[GHOSTED]) return observer.disconnect();
+    if (!layer.isConnected || root[GHOSTED]) {
+      // Ghost drops the cover when it takes over; a skeleton gone before then has nothing else to drop it
+      root[UNCOVER]?.();
+      return observer.disconnect();
+    }
     // Streamed HTML is parsed into a hidden container first: nothing to measure until it's moved into place
     if (!ghost.getClientRects().length) return;
     drawSkeleton(
