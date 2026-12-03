@@ -48,4 +48,16 @@ describe("Memory", () => {
     expect(recallShape("profile")).not.toBeNull();
     memory.destroy();
   });
+
+  it("saves again after forgetting this visit only", () => {
+    // forgetShapes({ persisted: false }) isn't the sign-out call; a Memory created
+    // before it should still be able to save after it, not treated as stale.
+    const element = mount(`<p>Carol</p>`);
+    const memory = new Memory(element, { id: "profile" });
+    forgetShapes({ persisted: false });
+
+    element.innerHTML = "<p>Carol, later</p>";
+    memory.destroy();
+    expect(recallShape("profile")).toContain("later");
+  });
 });

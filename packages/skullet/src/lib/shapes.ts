@@ -79,9 +79,11 @@ export function forgetShape(key: string) {
 
 /** Forgets remembered shapes — call it on sign-out. */
 export function forgetShapes({ persisted = true } = {}) {
-  epoch++;
   session.clear();
   if (!persisted) return;
+  // Only a full forget (the sign-out call) counts as stale for a Memory that's mid-unmount;
+  // clearing just this visit's session cache shouldn't stop a legitimate save after it.
+  epoch++;
   try {
     localStorage.removeItem(STORAGE_KEY);
   } catch {
