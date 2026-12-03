@@ -1,7 +1,7 @@
 import { serialize } from "./snapshot";
 
 const STORAGE_KEY = "skullet:shapes";
-const VERSION = 2; // Bumped whenever the stored markup changes meaning
+const VERSION = 3; // Bumped whenever the stored markup changes meaning — 3 drops href/title/id/aria-*/data-*
 const MAX_SHAPES = 50;
 const MAX_LENGTH = 20_000;
 
@@ -10,6 +10,13 @@ type Stored = Record<string, string>; // Oldest first
 // Real text, kept in memory only — exact for a reload within the same visit
 const session = new Map<string, string>();
 const shown = new Map<string, Set<() => void>>();
+
+// Bumped by forgetShapes(); a Memory created before the bump skips any save after it, so a tree
+// that's mid-unmount when sign-out forgets shapes can't write the departing person's shape back.
+let epoch = 0;
+export function currentEpoch() {
+  return epoch;
+}
 
 /** Registers a save for content on screen under `key`; returns its unregister. */
 export function trackShape(key: string, save: () => void) {
@@ -74,6 +81,9 @@ export function forgetShape(key: string) {
 export function forgetShapes({ persisted = true } = {}) {
   session.clear();
   if (!persisted) return;
+  // Only a full forget (the sign-out call) counts as stale for a Memory that's mid-unmount;
+  // clearing just this visit's session cache shouldn't stop a legitimate save after it.
+  epoch++;
   try {
     localStorage.removeItem(STORAGE_KEY);
   } catch {
