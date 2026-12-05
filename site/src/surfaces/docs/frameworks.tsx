@@ -32,6 +32,12 @@ const FRAMEWORKS = [
     logo: <Logos.SvelteLogo />,
     example: examples.svelte,
   },
+  {
+    name: "Solid",
+    imports: `import { Skeleton } from "skullet/solid";`,
+    logo: null,
+    example: examples.solid,
+  },
 ];
 
 export const Frameworks = () => {
@@ -55,7 +61,7 @@ ${framework.example}`;
             }}
             aria-label={`View example for ${f.name}`}
           >
-            <span className={styles.logo}>{f.logo}</span>
+            {f.logo && <span className={styles.logo}>{f.logo}</span>}
             <span className={styles.name}>{f.name}</span>
           </Button>
         ))}

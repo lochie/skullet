@@ -1,8 +1,8 @@
 import { ATTR_GHOST, ATTR_PANE, ATTR_REVEAL, ATTR_STATUS } from "./constants";
 import { fadeIn, fadeOut } from "./fade";
 import type { RevealMode } from "./plan";
-import { Ghost } from "./ghost";
-import { Memory } from "./memory";
+import { Ghost, type GhostOptions } from "./ghost";
+import { Memory, type MemoryOptions } from "./memory";
 import { addStyles, removeStyles } from "./styles";
 
 export type RevealOptions = {
@@ -34,7 +34,10 @@ export class Reveal {
   }
 
   /** Shows a skeleton measured from `content`, rendered from sample data, or else the shape last shown. */
-  load(content?: Node | string): HTMLElement {
+  load(
+    content?: Node | string,
+    options: Pick<GhostOptions, "exact" | "refetch"> = {},
+  ): HTMLElement {
     const loading = document.createElement("div");
     const ghost = document.createElement("div");
     ghost.setAttribute(ATTR_GHOST, "");
@@ -51,18 +54,21 @@ export class Reveal {
     }
     this.element.setAttribute("aria-busy", "true");
     const { id, remember } = this.options;
-    this.ghost = new Ghost(loading, { id, remember });
+    this.ghost = new Ghost(loading, { ...options, id, remember });
     return pane;
   }
 
-  show(content: Node | string): HTMLElement {
+  show(
+    content: Node | string,
+    options: Pick<MemoryOptions, "data" | "rendered" | "sample"> = {},
+  ): HTMLElement {
     const loading = this.element.getAttribute("aria-busy") === "true";
     const pane = this.swap(content);
     if (loading && this.options.onReveal)
       this.arrival.then(this.options.onReveal);
     this.element.removeAttribute("aria-busy");
     const { id, remember } = this.options;
-    this.memory = new Memory(pane, { id, remember });
+    this.memory = new Memory(pane, { ...options, id, remember });
     return pane;
   }
 
