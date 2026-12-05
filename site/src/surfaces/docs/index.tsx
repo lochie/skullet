@@ -814,93 +814,59 @@ const { data } = useLazyFetch("/api/user");
       <div className={styles.recipe}>
         <h3>SolidJS</h3>
         <p>
-          In a client-rendered Solid 2 app, give each list a stable{" "}
-          <code>id</code> and mount the JSX in a container that the web
-          component can move between panes. Pass a copy to <code>load()</code>{" "}
-          and the live container to <code>show()</code> so Solid keeps control
-          of reactive content.
+          In Solid 2, pass the async memo itself, like{" "}
+          <code>{"createMemo(() => fetchResults(query()))"}</code>. Render the
+          list once and hand that same node to <code>show()</code>, so it stays
+          reactive; <code>isPending</code> brings the skeleton back while a new
+          answer loads.
         </p>
         <CodeBlock
-          code={`import { For, Show, createEffect, onCleanup } from "solid-js";
-import { render } from "@solidjs/web";
+          code={`import { Errored, For, Loading, createEffect, isPending } from "solid-js";
 import "skullet/element";
 
-function ResultList(props) {
-  return (
+export function Results(props) {
+  let reveal;
+  const list = (
     <ul>
-      <For each={props.items} fallback={<li>No results.</li>}>
-        {(item) => (
+      <Errored
+        fallback={(_, retry) => (
           <li>
-            <strong>{item.title}</strong>
-            <p>{item.detail}</p>
+            Could not load results. <button onClick={retry}>Retry</button>
           </li>
         )}
-      </For>
+      >
+        <Loading>
+          <For each={props.items()} fallback={<li>No results.</li>}>
+            {(item) => <li>{item.title}</li>}
+          </For>
+        </Loading>
+      </Errored>
     </ul>
-  );
-}
-
-export function Results(props) {
-  let host;
-  let content;
-  let dispose;
-  const sample = (
-    <div>
-      <ul>
-        <li>
-          <strong>Result title</strong>
-          <p>A short description.</p>
-        </li>
-      </ul>
-    </div>
   );
 
   createEffect(
-    () => props.loading,
-    (loading) => {
-      if (!content) {
-        content = document.createElement("div");
-        dispose = render(
-          () => (
-            <Show when={props.items}>
-              <ResultList items={props.items} />
-            </Show>
-          ),
-          content,
-        );
-      }
-
-      if (loading) {
-        const shape = props.items == null ? sample : content;
-        host.load(shape.cloneNode(true));
-      } else {
-        host.show(content);
-      }
+    () => isPending(props.items),
+    (pending) => {
+      if (pending) reveal.load(list.cloneNode(true));
+      else reveal.show(list);
     },
   );
-  onCleanup(() => dispose?.());
 
   return (
-    <section>
-      <button type="button" disabled={props.loading} onClick={props.onReload}>
-        {props.error ? "Retry" : "Reload"}
-      </button>
-      <Show when={props.error}>
-        <p role="alert">Could not load results.</p>
-      </Show>
-      <skullet-reveal id={props.id} ref={host} label="Loading results" />
-    </section>
+    <skullet-reveal ref={reveal} id="results" loading label="Loading results">
+      <ul>
+        <li>Result title</li>
+      </ul>
+    </skullet-reveal>
   );
 }`}
         />
         <p>
-          Start with <code>loading</code> set and no <code>items</code>. Have{" "}
-          <code>onReload</code> start the request. On success, pass an array of
-          items with a <code>title</code> and <code>detail</code>, then clear{" "}
-          <code>loading</code>. Keep the previous items during a reload so the
-          skeleton can reuse their shape. On failure, set <code>error</code>{" "}
-          and clear <code>loading</code> so the reader can retry. Match the
-          sample to the expected number and shape of results.
+          <code>Loading</code> and <code>Errored</code> sit inside the list, so
+          the first load holds nothing but the skeleton and the element is never
+          taken out of the page. To reload, call <code>affects(items)</code>{" "}
+          then <code>refresh(items)</code>; a bare <code>refresh()</code> is
+          quiet and keeps the old results on screen.
         </p>
       </div>
     </Section>
