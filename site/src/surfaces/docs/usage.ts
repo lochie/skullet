@@ -15,6 +15,9 @@ reveal.show(renderCard(user));`,
     </template>
   </Skeleton>
 </template>`,
+  solid: `<Skeleton data={user()} sample={SAMPLE_USER}>
+  {(user) => <Card user={user()} />}
+</Skeleton>`,
   svelte: `<Skeleton data={user} sample={SAMPLE_USER}>
   {#snippet children(user)}
     <Card {user} />
