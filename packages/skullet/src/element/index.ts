@@ -1,4 +1,4 @@
-import { Reveal, type RevealMode } from "../lib";
+import { ATTR_GHOST, ATTR_PANE, Reveal, type RevealMode } from "../lib";
 
 // Importable on a server, where there's no HTMLElement to extend
 const Base =
@@ -9,13 +9,11 @@ const Base =
 /** A reveal in plain HTML: its children start as a skeleton with `loading`, as content without. */
 export class SkulletReveal extends Base {
   private reveal: Reveal | null = null;
-  private started = false;
 
   connectedCallback() {
-    if (this.started) return;
-    this.started = true;
+    if (this.reveal) return;
     const content = document.createDocumentFragment();
-    content.append(...this.childNodes);
+    content.append(...this.restore().childNodes);
     this.reveal = new Reveal(this, {
       id: this.id || undefined,
       reveal: (this.getAttribute("reveal") as RevealMode | null) ?? undefined,
@@ -39,12 +37,25 @@ export class SkulletReveal extends Base {
   /** Shows a skeleton measured from `content`, rendered from sample data, or else the shape last shown. */
   load(content?: Node | string) {
     this.setAttribute("loading", "");
-    this.reveal?.load(content);
+    if (this.reveal) this.reveal.load(content);
+    else this.replaceChildren(content ?? "");
   }
 
   show(content: Node | string) {
     this.removeAttribute("loading");
-    this.reveal?.show(content);
+    if (this.reveal) this.reveal.show(content);
+    else this.replaceChildren(content);
+  }
+
+  // Put back after a removal, it starts again from the pane it last showed
+  private restore(): Element {
+    const panes = [...this.children].filter((child) =>
+      child.hasAttribute(ATTR_PANE),
+    );
+    const pane = panes.at(-1);
+    if (!pane) return this;
+    panes.forEach((child) => child.remove());
+    return pane.querySelector(`:scope > * > [${ATTR_GHOST}]`) ?? pane;
   }
 }
 
