@@ -35,7 +35,7 @@ const FRAMEWORKS = [
   {
     name: "Solid",
     imports: `import { Skeleton } from "skullet/solid";`,
-    logo: null,
+    logo: <Logos.SolidLogo />,
     example: examples.solid,
   },
 ];
@@ -61,7 +61,7 @@ ${framework.example}`;
             }}
             aria-label={`View example for ${f.name}`}
           >
-            {f.logo && <span className={styles.logo}>{f.logo}</span>}
+            <span className={styles.logo}>{f.logo}</span>
             <span className={styles.name}>{f.name}</span>
           </Button>
         ))}
