@@ -112,6 +112,11 @@ function loop(
   reaper ??= setTimeout(reap, REAP_EVERY);
 }
 
+function stop(element: Element, animations: Animation[]) {
+  for (const animation of animations) animation.cancel();
+  loops.delete(element);
+}
+
 function pulse(element: HTMLElement, duration: number) {
   loop(
     element,
@@ -124,32 +129,27 @@ function pulse(element: HTMLElement, duration: number) {
   );
 }
 
-// The band sweeping `element`, and how far along the stream of them it sits
-function streamOf(element: Element, group: Span | undefined, motion: Motion) {
-  const rect = element.getBoundingClientRect();
-  const x = rect.left + scrollX;
-  const area: Span =
-    motion.animation === "group-shimmer"
-      ? (group ?? {
-          left: x,
-          top: rect.top,
-          width: rect.width,
-          height: rect.height,
-        })
-      : {
-          left: 0,
-          top: 0,
-          width: document.documentElement.clientWidth || innerWidth,
-          height: innerHeight,
-        };
-  return {
-    band: Math.min(Math.max(area.width * 0.4, 80), MAX_BAND),
-    // Further right, and lower down the slant, is further along it
-    along: x - area.left + (rect.top - area.top) * SLANT_TAN,
-    // One pace on any screen, as a sweep across the reference width took
-    pace: (motion.duration * SWEEP) / (REFERENCE_WIDTH + MAX_BAND),
-  };
-}
+// Left on the page, top in the viewport
+const boxOf = (element: Element): Span => {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return { left: left + scrollX, top, width, height };
+};
+
+const pageWidth = () => document.documentElement.clientWidth || innerWidth;
+
+// The band sweeping `area`, and how far along the stream of them `box` sits
+const streamOf = (box: Span, area: Span, motion: Motion) => ({
+  band: Math.min(Math.max(area.width * 0.4, 80), MAX_BAND),
+  // Further right, and lower down the slant, is further along it
+  along: box.left - area.left + (box.top - area.top) * SLANT_TAN,
+  // One pace on any screen, as a sweep across the reference width took
+  pace: (motion.duration * SWEEP) / (REFERENCE_WIDTH + MAX_BAND),
+});
+
+const areaOf = (group: Span, page: number, { animation }: Motion): Span =>
+  animation === "group-shimmer"
+    ? group
+    : { left: 0, top: 0, width: page, height: innerHeight };
 
 const isStill = (element: Element, motion: Motion) =>
   prefersReducedMotion() ||
@@ -157,19 +157,25 @@ const isStill = (element: Element, motion: Motion) =>
   motion.animation === "none";
 
 /** Animates `element` as its slice of one sweep, on the document clock, so however late it mounts it joins the sweep under way. */
-export function shimmer(
+export function shimmer(element: HTMLElement) {
+  const motion = motionOf(element);
+  const box = boxOf(element);
+  stop(element, animationsOf(element));
+  shimmerBar(element, box, areaOf(box, pageWidth(), motion), motion);
+}
+
+function shimmerBar(
   element: HTMLElement,
-  group?: Span,
-  motion: Motion = motionOf(element),
+  box: Span,
+  area: Span,
+  motion: Motion,
 ) {
-  for (const animation of animationsOf(element)) animation.cancel();
-  loops.delete(element);
   element.style.backgroundImage = "";
   element.style.backgroundRepeat = "";
   if (isStill(element, motion)) return;
   if (motion.animation === "pulse") return pulse(element, motion.duration);
 
-  const { band, along, pace } = streamOf(element, group, motion);
+  const { band, along, pace } = streamOf(box, area, motion);
   const { width: tile, image } = highlights(band);
 
   element.style.backgroundImage = image;
@@ -191,13 +197,12 @@ let shapes = 0;
 function shimmerShape(
   element: HTMLElement,
   outline: SVGElement,
-  { width, height }: SkeletonRect,
-  group: Span,
+  box: Span,
+  area: Span,
   motion: Motion,
 ) {
-  for (const animation of animationsOf(element)) animation.cancel();
-  loops.delete(element);
   const id = `skullet-shape-${++shapes}`;
+  const { width, height } = box;
   const size = { width, height };
   const root = svgNode("svg", size);
   root.style.cssText = "position:absolute;inset:0;display:block";
@@ -219,7 +224,7 @@ function shimmerShape(
   if (isStill(element, motion)) return;
   if (motion.animation === "pulse") return pulse(element, motion.duration);
 
-  const { band, along, pace } = streamOf(element, group, motion);
+  const { band, along, pace } = streamOf(box, area, motion);
   const period = band * SPACING;
   const tile = period / COS;
   const gradient = svgNode("linearGradient", {
@@ -276,20 +281,18 @@ export const rectsOf = (layer: Element): HTMLElement[] =>
 /** Draws `rects` into `layer`, reusing the elements already there. */
 export function drawSkeleton(layer: HTMLElement, rects: SkeletonRect[]) {
   const root = shadow(layer);
-  const rect = layer.getBoundingClientRect();
-  const group = {
-    left: rect.left + scrollX,
-    top: rect.top,
-    width: rect.width,
-    height: rect.height,
-  };
-  // Read once for the layer: every rect in it inherits the same theme
+  // Everything is read before the first write: a read between bones lays the page out again for each
+  const group = boxOf(layer);
+  const page = pageWidth();
   const motion = motionOf(layer);
-
-  // Before anything is drawn, as reading a shape's geometry after a write lays the page out again
+  const area = areaOf(group, page, motion);
   const outlines = rects.map(
     ({ shape }, index) => shape && silhouetteOf(shape, `skullet-cut-${index}`),
   );
+  const running = rects.map((_, index) => {
+    const element = root.children[index];
+    return element ? animationsOf(element) : [];
+  });
 
   rects.forEach((part, index) => {
     let element = root.children[index] as HTMLElement | undefined;
@@ -311,17 +314,25 @@ export function drawSkeleton(layer: HTMLElement, rects: SkeletonRect[]) {
 
     // Restarted only when its place, group, the page's width or the motion changes
     const outline = outlines[index];
-    const key = `${outline?.outerHTML ?? ""}|${Math.round(group.left + part.x)}|${Math.round(part.y)}|${Math.round(part.height)}|${Math.round(group.left)}|${Math.round(group.width)}|${Math.round(group.height)}|${document.documentElement.clientWidth}|${motion.animation}|${motion.duration}`;
+    const key = `${outline?.outerHTML ?? ""}|${Math.round(group.left + part.x)}|${Math.round(part.y)}|${Math.round(part.height)}|${Math.round(group.left)}|${Math.round(group.width)}|${Math.round(group.height)}|${page}|${motion.animation}|${motion.duration}`;
     if (element.dataset.motion !== key) {
+      const { width, height } = part;
+      const box = {
+        left: group.left + part.x,
+        top: group.top + part.y,
+        width,
+        height,
+      };
       element.dataset.motion = key;
+      stop(element, running[index]!);
       element.style.backgroundColor = outline ? "transparent" : BASE;
       element.style.overflow = outline ? "hidden" : "";
       if (outline) {
         element.style.backgroundImage = "";
-        shimmerShape(element, outline, part, group, motion);
+        shimmerShape(element, outline, box, area, motion);
       } else {
         element.replaceChildren();
-        shimmer(element, group, motion);
+        shimmerBar(element, box, area, motion);
       }
     }
   });

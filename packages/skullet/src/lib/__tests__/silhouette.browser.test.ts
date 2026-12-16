@@ -25,6 +25,49 @@ const outlines = (bone: Element) =>
 
 afterEach(() => document.body.replaceChildren());
 
+/** What `draw` reads once it has started writing: each would lay the page out again. */
+const readsAmidWrites = (draw: () => void) => {
+  let writing = false;
+  const reads: string[] = [];
+  const watch = (
+    on: object,
+    name: string,
+    note: (target: Node) => void,
+    kind: "get" | "value" = "value",
+  ) => {
+    const own = Object.getOwnPropertyDescriptor(on, name)!;
+    const original = own[kind] as (...args: unknown[]) => unknown;
+    Object.defineProperty(on, name, {
+      ...own,
+      [kind](this: Node, ...args: unknown[]) {
+        note(this);
+        return original.apply(this, args);
+      },
+    });
+    return () => Object.defineProperty(on, name, own);
+  };
+  const read = (on: object, name: string, kind?: "get") =>
+    watch(on, name, () => writing && reads.push(name), kind);
+  const write = (on: object, name: string) =>
+    watch(on, name, (target) => (writing ||= target.isConnected));
+  const restore = [
+    read(window, "getComputedStyle"),
+    read(Element.prototype, "getBoundingClientRect"),
+    read(Element.prototype, "getAnimations"),
+    read(Element.prototype, "clientWidth", "get"),
+    write(DocumentFragment.prototype, "append"),
+    write(Element.prototype, "replaceChildren"),
+    write(Element.prototype, "animate"),
+  ];
+  try {
+    draw();
+  } finally {
+    for (const undo of restore) undo();
+  }
+  expect(writing).toBe(true);
+  return reads;
+};
+
 describe("an svg's skeleton", () => {
   it("is its own shape, filled in", () => {
     const { bone } = draw(
@@ -201,5 +244,18 @@ describe("an svg's skeleton", () => {
     } finally {
       SVGGeometryElement.prototype.isPointInFill = original;
     }
+  });
+
+  it("is drawn without reading the page between bones, which would lay it out for each", () => {
+    const root = document.createElement("div");
+    root.style.cssText = "position: relative; width: 300px";
+    root.innerHTML = `<div>${`<p>Text</p><svg ${STROKED}><circle cx="12" cy="12" r="9"/></svg>`.repeat(4)}</div><div style="position: absolute; inset: 0"></div>`;
+    document.body.append(root);
+    const [content, layer] = [...root.children] as HTMLElement[];
+    const rects = measureSkeleton(content!, layer!);
+    expect(readsAmidWrites(() => drawSkeleton(layer!, rects))).toEqual([]);
+    const moved = rects.map((rect) => ({ ...rect, x: rect.x + 10 }));
+    expect(readsAmidWrites(() => drawSkeleton(layer!, moved))).toEqual([]);
+    expect(rectsOf(layer!)).toHaveLength(8);
   });
 });
