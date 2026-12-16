@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bonesIn, settle as settled } from "@skullet/test-cases";
+import Flipping from "./Flipping.svelte";
 import Harness from "./Harness.svelte";
 import Provided from "./Provided.svelte";
 import Promised from "./Promised.svelte";
@@ -9,7 +10,9 @@ import {
   CASCADE_SPREAD,
   FADE_DURATION,
   forgetShapes,
+  instant,
   SKELETON_DELAY,
+  type RevealMode,
 } from "../../lib";
 
 const ADA = {
@@ -130,5 +133,172 @@ describe("Svelte Skeleton with a promise", () => {
     await data.catch(() => {});
     flushSync();
     expect(target.textContent).toContain("Couldn’t load: Error: offline");
+  });
+});
+
+describe("a Svelte pane needed again before it has left", () => {
+  type State = { data?: typeof ADA | null; error?: string; loading?: boolean };
+  const CONTENT: State = { data: ADA };
+  const FAILED: State = { error: "down" };
+  const LOADING: State = {};
+  const MODES: [string, RevealMode][] = [
+    ["smart", "smart"],
+    ["together", "together"],
+    ["sequence", "sequence"],
+    ["sweep", "sweep"],
+    ["instant", instant],
+  ];
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  // Past the longest any of the modes keeps a pane, a custom one's cap included
+  const done = () => settled(2300);
+
+  async function start(reveal: RevealMode, initial: State) {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const onreveal = vi.fn();
+    const target = document.body.appendChild(document.createElement("div"));
+    app = mount(Flipping, { target, props: { reveal, initial, onreveal } });
+    flushSync();
+    await settled(50);
+    const set = (next: State) => {
+      (app as { set: (next: State) => void }).set(next);
+      flushSync();
+    };
+    return { target, set, onreveal };
+  }
+
+  function expectShown(target: HTMLElement, text: string) {
+    const panes = target.querySelectorAll<HTMLElement>("[skullet-pane]");
+    expect(panes).toHaveLength(1);
+    const pane = panes[0]!;
+    expect(pane.textContent).toContain(text);
+    expect(pane.hasAttribute("skullet-exiting")).toBe(false);
+    expect(pane.inert).toBe(false);
+    const style = getComputedStyle(pane);
+    expect(style.opacity).toBe("1");
+    expect(style.position).not.toBe("absolute");
+    expect(style.maskImage).toBe("none");
+    const button = pane.querySelector("button")!;
+    const { left, top, width, height } = button.getBoundingClientRect();
+    expect(document.elementFromPoint(left + width / 2, top + height / 2)).toBe(
+      button,
+    );
+  }
+
+  function expectLoading(target: HTMLElement) {
+    const panes = target.querySelectorAll<HTMLElement>("[skullet-pane]");
+    expect(panes).toHaveLength(1);
+    expect(panes[0]!.hasAttribute("skullet-exiting")).toBe(false);
+    expect(getComputedStyle(panes[0]!).opacity).toBe("1");
+    expect(getComputedStyle(panes[0]!).position).not.toBe("absolute");
+    const bones = bonesIn(target);
+    expect(bones.length).toBeGreaterThan(1);
+    for (const bone of bones) {
+      expect(getComputedStyle(bone).opacity).toBe("1");
+    }
+  }
+
+  describe.each(MODES)("%s", (_, reveal) => {
+    it.each([20, 180])("shows content after a %dms refetch", async (ms) => {
+      const { target, set, onreveal } = await start(reveal, CONTENT);
+      set({ ...CONTENT, loading: true });
+      await wait(ms);
+      set(CONTENT);
+      await done();
+      expectShown(target, "Ada Lovelace");
+      expect(onreveal).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows an error that comes straight back", async () => {
+      const { target, set, onreveal } = await start(reveal, FAILED);
+      set(LOADING);
+      await wait(30);
+      set(FAILED);
+      await done();
+      expectShown(target, "Could not load");
+      expect(onreveal).not.toHaveBeenCalled();
+    });
+
+    it("shows a skeleton that comes straight back", async () => {
+      const { target, set } = await start(reveal, LOADING);
+      await wait(200);
+      set(CONTENT);
+      await wait(30);
+      set(LOADING);
+      await done();
+      expectLoading(target);
+      set(CONTENT);
+      await done();
+      expectShown(target, "Ada Lovelace");
+    });
+
+    it("settles after many quick flips, in either state", async () => {
+      const { target, set } = await start(reveal, CONTENT);
+      for (let i = 0; i < 6; i++) {
+        set(LOADING);
+        await wait(25);
+        set(CONTENT);
+        await wait(25);
+      }
+      await done();
+      expectShown(target, "Ada Lovelace");
+
+      for (let i = 0; i < 6; i++) {
+        set(LOADING);
+        await wait(25);
+        set(CONTENT);
+        await wait(25);
+      }
+      set(LOADING);
+      await done();
+      expectLoading(target);
+    });
+  });
+
+  it("keeps showing the content, and moves nothing, through a refetch answered at once", async () => {
+    const { target, set } = await start("smart", CONTENT);
+    const reveal = target.querySelector("[skullet-reveal]")!;
+    const below = [...target.querySelectorAll("p")].at(-1)!;
+    const { height } = reveal.getBoundingClientRect();
+    const { top } = below.getBoundingClientRect();
+    const frames: number[] = [];
+    let moved = 0;
+    let running = true;
+    const watch = () => {
+      const shown = [...target.querySelectorAll("[skullet-pane]")]
+        .filter((pane) => pane.querySelector("button"))
+        .map((pane) => parseFloat(getComputedStyle(pane).opacity));
+      frames.push(Math.max(0, ...shown));
+      moved = Math.max(
+        moved,
+        Math.abs(reveal.getBoundingClientRect().height - height),
+        Math.abs(below.getBoundingClientRect().top - top),
+      );
+      if (running) requestAnimationFrame(watch);
+    };
+    watch();
+    set({ ...CONTENT, loading: true });
+    await wait(20);
+    set(CONTENT);
+    await wait(600);
+    running = false;
+    expect(Math.min(...frames)).toBeGreaterThan(0.95);
+    expect(moved).toBeLessThan(0.5);
+  });
+
+  it("remembers the content now showing, not the pane still leaving", async () => {
+    const { target, set } = await start("smart", CONTENT);
+    set(LOADING);
+    await wait(20);
+    const long = Array(12).fill("A much longer biography.").join(" ");
+    set({ data: { name: "Grace", bio: long } });
+    await done();
+    const height =
+      target.querySelector<HTMLElement>("[skullet-reveal]")!.offsetHeight;
+    unmount(app!);
+    app = mount(Flipping, { target, props: {} });
+    flushSync();
+    expect(
+      target.querySelector<HTMLElement>("[skullet-reveal]")!.offsetHeight,
+    ).toBe(height);
   });
 });

@@ -100,7 +100,7 @@ All behaviour lives in the core, [src/lib/](packages/skullet/src/lib/); the wrap
 
 **Zero jank is the bar.** A reveal must not move the page, and a skeleton must not change size once painted. When a change could cost either, measure it — the lab's live sections log every reveal's movement.
 
-Each wrapper keeps an exiting pane mounted until the core's fade resolves — React with its own presence list, Vue with `<Transition>` JS hooks, Svelte with `in:`/`out:` that return only a duration.
+Each wrapper keeps an exiting pane mounted until the core's fade resolves — React with its own presence list, Vue with `<Transition>` JS hooks, Svelte with `in:`/`out:` that return only a duration, under a `{#key}` that's new each change, as Svelte resumes a branch still leaving rather than mount another.
 
 Styles are injected at runtime ([styles.ts](packages/skullet/src/lib/styles.ts)), reference-counted — a page drawing skeletons outside a wrapper must hold a reference itself.
 

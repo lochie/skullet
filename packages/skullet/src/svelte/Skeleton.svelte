@@ -120,6 +120,9 @@
     loading ? 'skeleton' : error ? 'error' : props.empty ? 'empty' : 'content',
   );
 
+  // A new object each change: keyed by name, Svelte would resume a pane still leaving, popped out and faded
+  const showing = $derived({ key });
+
   // The pane on screen, and the memory of its shape when it's content
   let current: HTMLElement | null = null;
   let remembered: Memory | null = null;
@@ -209,58 +212,54 @@
   class={props.class}
   style={props.style}
 >
-  {#if loading}
+  {#key showing}
     <div {...pane} use:track in:enter out:exit>
-      {#if props.skeleton}
-        <div {...{ [ATTR_OWN]: '' }} aria-hidden="true">{@render props.skeleton()}</div>
-      {:else}
-        {#if props.label}
-          <span {...{ [ATTR_STATUS]: '' }}>{props.label}</span>
+      {#if loading}
+        {#if props.skeleton}
+          <div {...{ [ATTR_OWN]: '' }} aria-hidden="true">{@render props.skeleton()}</div>
+        {:else}
+          {#if props.label}
+            <span {...{ [ATTR_STATUS]: '' }}>{props.label}</span>
+          {/if}
+          <!-- Snapshot and bones are Ghost's to fill, never Svelte's -->
+          <div
+            {...{ [ATTR_LOADING]: '' }}
+            aria-hidden="true"
+            inert
+            use:ghost={{
+              id: props.id,
+              exact: real != null,
+              refetch: data != null,
+              remember,
+            }}
+          >
+            <div {...{ [ATTR_GHOST]: '' }}>{@render render(shown)}</div>
+            <div {...{ [ATTR_SNAPSHOT]: '' }}></div>
+            <div {...{ [ATTR_LAYER]: '' }}></div>
+          </div>
+          {@html scriptTag()}
         {/if}
-        <!-- Snapshot and bones are Ghost's to fill, never Svelte's -->
+      {:else if error}
+        {@render props.errorMessage?.(error)}
+      {:else if props.empty}
+        {#if props.emptyMessage}
+          {@render props.emptyMessage()}
+        {:else}
+          {@render render(data)}
+        {/if}
+      {:else}
         <div
-          {...{ [ATTR_LOADING]: '' }}
-          aria-hidden="true"
-          inert
-          use:ghost={{
+          use:memory={{
             id: props.id,
-            exact: real != null,
-            refetch: data != null,
+            data,
+            rendered: driven,
+            sample: props.sample !== undefined,
             remember,
           }}
         >
-          <div {...{ [ATTR_GHOST]: '' }}>{@render render(shown)}</div>
-          <div {...{ [ATTR_SNAPSHOT]: '' }}></div>
-          <div {...{ [ATTR_LAYER]: '' }}></div>
+          {@render render(data)}
         </div>
-        {@html scriptTag()}
       {/if}
     </div>
-  {:else if error}
-    <div {...pane} use:track in:enter out:exit>
-      {@render props.errorMessage?.(error)}
-    </div>
-  {:else if props.empty}
-    <div {...pane} use:track in:enter out:exit>
-      {#if props.emptyMessage}
-        {@render props.emptyMessage()}
-      {:else}
-        {@render render(data)}
-      {/if}
-    </div>
-  {:else}
-    <div {...pane} use:track in:enter out:exit>
-      <div
-        use:memory={{
-          id: props.id,
-          data,
-          rendered: driven,
-          sample: props.sample !== undefined,
-          remember,
-        }}
-      >
-        {@render render(data)}
-      </div>
-    </div>
-  {/if}
+  {/key}
 </div>
