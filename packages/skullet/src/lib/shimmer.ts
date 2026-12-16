@@ -286,6 +286,11 @@ export function drawSkeleton(layer: HTMLElement, rects: SkeletonRect[]) {
   // Read once for the layer: every rect in it inherits the same theme
   const motion = motionOf(layer);
 
+  // Before anything is drawn, as reading a shape's geometry after a write lays the page out again
+  const outlines = rects.map(
+    ({ shape }, index) => shape && silhouetteOf(shape, `skullet-cut-${index}`),
+  );
+
   rects.forEach((part, index) => {
     let element = root.children[index] as HTMLElement | undefined;
     if (!element) {
@@ -305,7 +310,7 @@ export function drawSkeleton(layer: HTMLElement, rects: SkeletonRect[]) {
     });
 
     // Restarted only when its place, group, the page's width or the motion changes
-    const outline = part.shape ? silhouetteOf(part.shape) : null;
+    const outline = outlines[index];
     const key = `${outline?.outerHTML ?? ""}|${Math.round(group.left + part.x)}|${Math.round(part.y)}|${Math.round(part.height)}|${Math.round(group.left)}|${Math.round(group.width)}|${Math.round(group.height)}|${document.documentElement.clientWidth}|${motion.animation}|${motion.duration}`;
     if (element.dataset.motion !== key) {
       element.dataset.motion = key;

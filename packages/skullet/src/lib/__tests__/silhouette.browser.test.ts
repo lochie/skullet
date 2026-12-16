@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { drawSkeleton, measureSkeleton, rectsOf } from "..";
 
 const STROKED = `viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"`;
+const SOLID = `viewBox="0 0 24 24" width="24" height="24"`;
 
 const draw = (html: string) => {
   const root = document.createElement("div");
@@ -79,5 +80,126 @@ describe("an svg's skeleton", () => {
     );
     const drawn = bone.firstElementChild;
     expect(redraw().firstElementChild).toBe(drawn);
+  });
+
+  const cut = (bone: Element) =>
+    [...bone.querySelectorAll("mask :is([fill='#000'], [stroke='#000'])")].map(
+      (shape) => shape.localName,
+    );
+  const CIRCLE = `<circle cx="12" cy="12" r="10"/>`;
+  const FACE = `<circle cx="12" cy="12" r="9" fill="white"/>`;
+  const RING = `<path fill-rule="evenodd" d="M12 1a11 11 0 1 0 0 22a11 11 0 1 0 0-22zM12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z"/>`;
+  const EYE = `<circle cx="9" cy="12" r="2"/>`;
+
+  it.each([
+    ["hands in a clock", STROKED, `${CIRCLE}<path d="M12 6v6l4 2"/>`, ["path"]],
+    [
+      "a detail drawn before its outline",
+      STROKED,
+      `<path d="M12 6v6l4 2"/>${CIRCLE}`,
+      ["path"],
+    ],
+    [
+      "lines as big as their outline",
+      STROKED,
+      `${CIRCLE}<path d="M2 12h20M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20z"/>`,
+      ["path"],
+    ],
+    [
+      "a tick on a disc",
+      SOLID,
+      `<circle cx="12" cy="12" r="10" fill="green"/><path d="M8 12l3 3 5-6" fill="none" stroke="white" stroke-width="2"/>`,
+      ["path"],
+    ],
+    [
+      "an eye in a face, whose ring has the eye's paint",
+      SOLID,
+      `${FACE}${RING}${EYE}`,
+      ["circle"],
+    ],
+    [
+      "an eye in a transformed group",
+      SOLID,
+      `${FACE}<g transform="translate(-20 0)"><g transform="rotate(90 9 12) translate(0 -20)">${EYE}</g></g>`,
+      ["circle"],
+    ],
+    [
+      "an eye halfway through a blink",
+      SOLID,
+      `${FACE}<circle cx="9" cy="12" r="2" style="transform: translate(40px) scaleY(0.01)"/>`,
+      ["circle"],
+    ],
+  ])("cuts out %s", (_, attributes, shapes, expected) => {
+    const { bone } = draw(`<svg ${attributes}>${shapes}</svg>`);
+    expect(cut(bone)).toEqual(expected);
+  });
+
+  it.each([
+    [
+      "one beside another",
+      STROKED,
+      `<circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>`,
+    ],
+    ["one in the same paint", SOLID, `<circle cx="12" cy="12" r="10"/>${EYE}`],
+    [
+      "a shade",
+      SOLID,
+      `${FACE}<circle cx="9" cy="12" r="2" fill-opacity="0.2"/>`,
+    ],
+    [
+      "one too fine to see",
+      STROKED,
+      `${CIRCLE}<path d="M12 6v6" stroke-width="0.5"/>`,
+    ],
+    ["a ring round the same face", SOLID, `${FACE}${RING}`],
+  ])("leaves in %s", (_, attributes, shapes) => {
+    const { bone } = draw(`<svg ${attributes}>${shapes}</svg>`);
+    expect(cut(bone)).toEqual([]);
+  });
+
+  it("puts back a detail of a detail, like the glint in an eye", () => {
+    const { bone } = draw(
+      `<svg ${SOLID}>${FACE}<circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="2" fill="white"/></svg>`,
+    );
+    expect(cut(bone)).toEqual(["circle"]);
+    expect(bone.querySelector("mask svg")!.lastElementChild).toMatchObject({
+      localName: "circle",
+    });
+    expect(
+      bone.querySelector("mask svg")!.lastElementChild!.getAttribute("fill"),
+    ).toBe("#fff");
+  });
+
+  it("cuts only inside the holder, so a calendar's rings still poke out", () => {
+    const { bone } = draw(
+      `<svg ${STROKED}><rect x="3" y="4" width="18" height="18"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>`,
+    );
+    const clip = bone.querySelector("clipPath")!;
+    expect(clip.firstElementChild!.localName).toBe("rect");
+    expect(
+      bone.querySelector(`[clip-path="url(#${clip.id})"] [stroke="#000"]`),
+    ).not.toBeNull();
+    expect(bone.querySelectorAll(`path[stroke="#fff"]`)).toHaveLength(1);
+  });
+
+  it("closes the seam between a face and the ring round it", () => {
+    const { bone } = draw(`<svg ${SOLID}>${FACE}${RING}</svg>`);
+    expect(bone.querySelector("mask circle")!.getAttribute("stroke")).toBe(
+      "#fff",
+    );
+  });
+
+  it("stays filled in where a point can't be tested", () => {
+    const original = SVGGeometryElement.prototype.isPointInFill;
+    delete (SVGGeometryElement.prototype as Partial<SVGGeometryElement>)
+      .isPointInFill;
+    try {
+      const { bone } = draw(
+        `<svg ${STROKED}>${CIRCLE}<path d="M12 6v6l4 2"/></svg>`,
+      );
+      expect(outlines(bone)).toHaveLength(2);
+    } finally {
+      SVGGeometryElement.prototype.isPointInFill = original;
+    }
   });
 });
