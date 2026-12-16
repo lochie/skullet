@@ -76,6 +76,58 @@ describe("a reveal of your own", () => {
     r.destroy();
   });
 
+  it.each<[string, RevealSpec["order"] | "smart"]>([
+    ["smart", "smart"],
+    ["an order of your own", ({ rect }) => rect.top],
+  ])(
+    "times every piece and bone before starting any under %s, however many there are",
+    async (_name, order) => {
+      // Reads straight after an animation starts: each lays the page out again
+      const readsAmidStarts = async (rows: number) => {
+        const root = stage();
+        const markup = "<p>Some words</p>".repeat(rows);
+        const reveal = new Reveal(root, {
+          reveal: order === "smart" ? order : { order },
+          remember: false,
+        });
+        reveal.load(html(markup));
+        const bones = bonesIn(root);
+        await wait(200);
+
+        let started = false;
+        let reads = 0;
+        const { animate, getBoundingClientRect } = Element.prototype;
+        vi.spyOn(Element.prototype, "animate").mockImplementation(function (
+          this: Element,
+          ...args: Parameters<Element["animate"]>
+        ) {
+          started = true;
+          return animate.apply(this, args);
+        });
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+          function (this: Element) {
+            if (started) reads++;
+            started = false;
+            return getBoundingClientRect.call(this);
+          },
+        );
+        const content = reveal.show(html(markup));
+        await Promise.resolve();
+        await Promise.resolve();
+        vi.restoreAllMocks();
+
+        const timed = [...bones, ...content.querySelectorAll("p")];
+        expect(timed).toHaveLength(rows * 2);
+        expect(timed.every((element) => timing(element))).toBe(true);
+        reveal.destroy();
+        root.remove();
+        return reads;
+      };
+
+      expect(await readsAmidStarts(16)).toBe(await readsAmidStarts(4));
+    },
+  );
+
   it("times each piece by `order`, the same for content and bones", async () => {
     const order = vi.fn(() => 80);
     const { reveal: r, root, content } = reveal({ order });

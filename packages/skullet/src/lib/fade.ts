@@ -135,9 +135,12 @@ function holdImages(element: HTMLElement, root: HTMLElement) {
 
 function sequenceIn(element: HTMLElement, plan: SequencePlan) {
   if (prefersReducedMotion()) return Promise.resolve();
+  // Every delay is read before any piece starts: a read after each start would lay the page out again
+  const timed = pieces(element).map(
+    (piece) => [piece, plan.pieceDelay(piece)] as const,
+  );
   return Promise.all(
-    pieces(element).map((piece) => {
-      const delay = plan.pieceDelay(piece);
+    timed.map(([piece, delay]) => {
       if (delay === null) return;
       return appear(piece, delay, plan.duration, 0, plan.enter);
     }),
@@ -382,24 +385,23 @@ function sequenceOut(element: HTMLElement, plan: SequencePlan) {
     ...[...element.querySelectorAll(`[${ATTR_LAYER}]`)].flatMap(rectsOf),
     ...own,
   ];
+  const timed = bones.map(
+    (bone) => [bone, plan.boneDelay(bone.getBoundingClientRect())] as const,
+  );
   return Promise.all(
-    bones.map((bone) => {
-      const rect = bone.getBoundingClientRect();
-      const go = (delay: number) =>
-        settle(
-          bone.animate([{ opacity: 1 }, { opacity: 0 }], {
-            duration: plan.duration,
-            delay,
-            easing: "ease",
-            fill: "forwards",
-          }),
-        );
-      const delay = plan.boneDelay(rect);
+    timed.map(([bone, delay]) => {
       if (delay === null) {
         bone.style.opacity = "0";
         return;
       }
-      return go(delay);
+      return settle(
+        bone.animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: plan.duration,
+          delay,
+          easing: "ease",
+          fill: "forwards",
+        }),
+      );
     }),
   ).then(noop);
 }
