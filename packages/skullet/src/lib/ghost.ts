@@ -21,6 +21,7 @@ import { drawSkeleton, shimmer } from "./shimmer";
 import { autoKey, restore } from "./snapshot";
 import { fillStored } from "./stored";
 import { addStyles, removeStyles } from "./styles";
+import { DRAWN, watchTheme } from "./watch";
 
 export type GhostOptions = {
   /** Remembers the shape under this key; without it, one is derived from the markup. */
@@ -52,14 +53,7 @@ const served = new WeakSet<Element>(
 );
 
 // What an ancestor can change of a skeleton without resizing or mutating it
-const INHERITED = [
-  "font",
-  "--skullet-text-top",
-  "--skullet-text-bottom",
-  "--skullet-radius",
-  "--skullet-animation",
-  "--skullet-speed",
-];
+const INHERITED = ["font", ...DRAWN];
 
 const loadingSizes = new WeakMap<
   Element,
@@ -122,6 +116,7 @@ export class Ghost {
   private begun = false;
   private mutations: MutationObserver | null = null;
   private resize: ResizeObserver | null = null;
+  private theme: Element | null = null;
 
   constructor(
     private root: HTMLElement,
@@ -185,6 +180,7 @@ export class Ghost {
             this.check();
           });
     this.resize?.observe(root);
+    this.theme = watchTheme(this.layer.shadowRoot!, this.check);
     root.addEventListener("load", this.schedule, true);
     addEventListener("resize", this.schedule);
     // Resolved already unless measuring found one to load, and Safari fires no `loadingdone`
@@ -329,6 +325,7 @@ export class Ghost {
     cancelAnimationFrame(this.frame);
     this.mutations?.disconnect();
     this.resize?.disconnect();
+    this.theme?.remove();
     this.root.removeEventListener("load", this.schedule, true);
     removeEventListener("resize", this.schedule);
     removeStyles();

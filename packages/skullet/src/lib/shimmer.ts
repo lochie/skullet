@@ -3,6 +3,7 @@ import type { SkulletAnimation, SkulletSpeed } from "./theme";
 import { animationsOf, prefersReducedMotion } from "./motion";
 import type { SkeletonRect } from "./measure";
 import { silhouetteOf, svgNode } from "./silhouette";
+import { watchTheme } from "./watch";
 
 const SWEEP = 0.7; // of a duration a sweep takes at the reference width — sweeps run back to back, so this sets the pace
 const REFERENCE_WIDTH = 1280; // A shimmer's duration is one loop across this; any other width keeps its pace
@@ -205,7 +206,14 @@ function prepare(element: HTMLElement): () => Start | void {
   return () => {
     stop(element, running);
     const slot = document.createElement("slot");
-    element.shadowRoot?.replaceChildren(slot);
+    // In a shadow root, where no page style reaches it and no framework meets it
+    const root = shadow(element);
+    root.replaceChildren(slot);
+    watchTheme(root, () => {
+      const { animation, duration } = motionOf(element);
+      if (animation !== motion.animation || duration !== motion.duration)
+        shimmer(element);
+    });
     if (still) return;
     if (motion.animation === "pulse")
       return () => pulse(element, motion.duration);
@@ -218,8 +226,7 @@ function prepare(element: HTMLElement): () => Start | void {
     const light = document.createElement("div");
     light.style.cssText = css;
     clip.append(light);
-    // In a shadow root, where no page style reaches it and no framework meets it
-    shadow(element).replaceChildren(slot, clip);
+    slot.after(clip);
     if (unplaced) element.style.position = "relative";
     if (open) element.style.isolation = "isolate";
     return () => start(light);
