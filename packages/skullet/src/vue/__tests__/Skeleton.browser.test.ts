@@ -9,7 +9,8 @@ import {
 } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bonesIn, settle as settled } from "@skullet/test-cases";
-import { Skeleton } from "../Skeleton";
+import { SkulletProvider } from "../config";
+import { Skeleton, SkeletonBox } from "../Skeleton";
 import { SkeletonSuspense } from "../Suspense";
 import { FADE_DURATION, forgetShapes } from "../../lib";
 
@@ -191,5 +192,39 @@ describe("Vue SkeletonSuspense", () => {
     await settle();
     expect(onReveal).toHaveBeenCalledTimes(1);
     expect(container.querySelectorAll("[skullet-pane]")).toHaveLength(1);
+  });
+
+  it("keeps a box lit in the copy that fades out, in step with where it was", async () => {
+    let resolve!: () => void;
+    const ready = new Promise<void>((done) => (resolve = done));
+    const Loaded = defineComponent({
+      async setup() {
+        await ready;
+        return () => card(ADA);
+      },
+    });
+    const container = mount(() =>
+      h(SkulletProvider, { reveal: "together" }, () =>
+        h(SkeletonSuspense, null, {
+          default: () => h(Loaded),
+          skeleton: () =>
+            h("div", { "skullet-own": "" }, [
+              h(SkeletonBox, { width: 80, height: 20 }),
+            ]),
+        }),
+      ),
+    );
+    const light = (pane: string) =>
+      container
+        .querySelector(`${pane} [skullet-bar]`)
+        ?.shadowRoot?.querySelector<HTMLElement>("div > div");
+    await expect.poll(() => light("[skullet-pane]")).toBeTruthy();
+    const { left } = light("[skullet-pane]")!.style;
+
+    resolve();
+    await expect.poll(() => light("[skullet-exiting]")).toBeTruthy();
+    const copy = light("[skullet-exiting]")!;
+    expect(copy.style.left).toBe(left);
+    expect(copy.getAnimations()[0]!.startTime).toBe(0);
   });
 });

@@ -3,7 +3,7 @@ import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { bonesIn } from "@skullet/test-cases";
-import { Skeleton } from "../Skeleton";
+import { Skeleton, SkeletonBox } from "../Skeleton";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -63,4 +63,23 @@ it("hydrates the label beside a skeleton of your own without a mismatch", () => 
 
   expect(error).not.toHaveBeenCalled();
   expect(container.querySelector("[skullet-status]")).toBe(status);
+});
+
+it("hydrates a server-rendered box without a mismatch, then lights it", async () => {
+  const container = document.body.appendChild(document.createElement("div"));
+  container.innerHTML = renderToString(<SkeletonBox width={80} />);
+  const box = container.querySelector("[skullet-bar]")!;
+
+  const error = vi.spyOn(console, "error");
+  const warn = vi.spyOn(console, "warn");
+  act(() => {
+    root = hydrateRoot(container, <SkeletonBox width={80} />);
+  });
+  await expect.poll(() => box.shadowRoot?.querySelector("div")).toBeTruthy();
+  act(() => root!.render(<SkeletonBox width={120} />));
+
+  expect(container.querySelector("[skullet-bar]")).toBe(box);
+  expect(box.getBoundingClientRect().width).toBe(120);
+  expect(error).not.toHaveBeenCalled();
+  expect(warn).not.toHaveBeenCalled();
 });

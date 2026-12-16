@@ -82,6 +82,22 @@ function highlights(band: number) {
   };
 }
 
+// A band every `period` px along the slant is one every `across` px along the page
+const repeatOf = (band: number) => {
+  const period = band * SPACING;
+  return { period, across: period / COS };
+};
+
+/** Highlights `SPACING` band-widths apart, in px from the element's corner. */
+const passing = (band: number) =>
+  // In srgb by name: Firefox misplaces the stops of mixed colours left to its default
+  `repeating-linear-gradient(${SLANT_ANGLE} in srgb, ${[
+    ...STOPS,
+    [SPACING, 0] as const,
+  ]
+    .map(([at, alpha]) => `${highlight(alpha)} ${(at * band).toFixed(2)}px`)
+    .join(", ")})`;
+
 // Browsers run an infinite animation after its element is removed, pinning the detached tree to the timeline
 const loops = new Map<Element, Animation>();
 let reaper: ReturnType<typeof setTimeout> | undefined;
@@ -156,14 +172,6 @@ const isStill = (element: Element, motion: Motion) =>
   typeof element.animate !== "function" ||
   motion.animation === "none";
 
-/** Animates `element` as its slice of one sweep, on the document clock, so however late it mounts it joins the sweep under way. */
-export function shimmer(element: HTMLElement) {
-  const motion = motionOf(element);
-  const box = boxOf(element);
-  stop(element, animationsOf(element));
-  shimmerBar(element, box, areaOf(box, pageWidth(), motion), motion);
-}
-
 function shimmerBar(
   element: HTMLElement,
   box: Span,
@@ -189,6 +197,78 @@ function shimmerBar(
     ],
     { duration: tile * pace },
   );
+}
+
+// The highlights over `box`, in a child wider than it moved by transform: a moving background repaints every frame
+function stream(box: Span, area: Span, motion: Motion) {
+  const { band, along, pace } = streamOf(box, area, motion);
+  const { across } = repeatOf(band);
+  // Placed by its edge, with no background-size: Chromium holds every tile in memory
+  const before = across + (((along % across) + across) % across);
+  return {
+    css: `position:absolute;top:0;bottom:0;left:${-before}px;width:calc(100% + ${before}px);background-image:${passing(band)}`,
+    start: (element: HTMLElement) =>
+      loop(
+        element,
+        [
+          { transform: "translateX(0)" },
+          { transform: `translateX(${across}px)` },
+        ],
+        { duration: across * pace },
+      ),
+  };
+}
+
+type Start = () => void;
+
+// Reads what `element`'s shimmer needs; returns its writes, which return its start, so a batch does each for all in turn
+function prepare(element: HTMLElement): () => Start | void {
+  const motion = motionOf(element);
+  const box = boxOf(element);
+  const area = areaOf(box, pageWidth(), motion);
+  const still = isStill(element, motion);
+  const running = animationsOf(element);
+  const { position, isolation } = getComputedStyle(element);
+  const unplaced = position === "static";
+  const open = isolation !== "isolate";
+
+  return () => {
+    stop(element, running);
+    const slot = document.createElement("slot");
+    element.shadowRoot?.replaceChildren(slot);
+    if (still) return;
+    if (motion.animation === "pulse")
+      return () => pulse(element, motion.duration);
+
+    const { css, start } = stream(box, area, motion);
+    const clip = document.createElement("div");
+    // Under anything the box holds; isolated, so still over its own background
+    clip.style.cssText =
+      "position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;pointer-events:none";
+    const light = document.createElement("div");
+    light.style.cssText = css;
+    clip.append(light);
+    // In a shadow root, where no page style reaches it and no framework meets it
+    shadow(element).replaceChildren(slot, clip);
+    if (unplaced) element.style.position = "relative";
+    if (open) element.style.isolation = "isolate";
+    return () => start(light);
+  };
+}
+
+const queued = new Set<HTMLElement>();
+
+/** Lights `element` with its slice of the one sweep, from the next frame, along with every other box waiting on it. */
+export function shimmer(element: HTMLElement) {
+  if (!queued.size) requestAnimationFrame(flush);
+  queued.add(element);
+}
+
+function flush() {
+  const writes = [...queued].filter((element) => element.isConnected);
+  queued.clear();
+  // Started after every write: animating an element with no style yet works out the whole page's
+  for (const start of writes.map(prepare).map((write) => write())) start?.();
 }
 
 let shapes = 0;

@@ -118,14 +118,16 @@ describe("Vue KeepAlive", () => {
       defineComponent(() => () => h(SkeletonBox)),
     );
     const box = container.querySelector("[skullet-bar]")!;
-    const [loop] = box.getAnimations();
+    const lights = () => box.shadowRoot?.getAnimations?.() ?? [];
+    await expect.poll(() => lights().length).toBe(1);
+    const [loop] = lights();
 
     await toggle(false);
     await expect.poll(() => loop!.playState, { timeout: 3000 }).toBe("idle");
 
     await toggle(true);
     expect(box.isConnected).toBe(true);
-    expect(box.getAnimations().map((a) => a.startTime)).toEqual([0]);
+    await expect.poll(() => lights().map((a) => a.startTime)).toEqual([0]);
   });
 
   it("keeps a <skullet-reveal> working once it's back", async () => {

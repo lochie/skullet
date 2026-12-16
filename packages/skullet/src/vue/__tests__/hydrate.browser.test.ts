@@ -2,7 +2,7 @@ import { createSSRApp, h, type App } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { bonesIn } from "@skullet/test-cases";
 import { afterEach, expect, it, vi } from "vitest";
-import { Skeleton } from "../Skeleton";
+import { Skeleton, SkeletonBox } from "../Skeleton";
 
 let app: App | null = null;
 
@@ -72,4 +72,22 @@ it("hydrates the label beside a skeleton of your own without a mismatch", async 
   expect(warn).not.toHaveBeenCalled();
   expect(error).not.toHaveBeenCalled();
   expect(container.querySelector("[skullet-status]")).toBe(status);
+});
+
+it("hydrates a server-rendered box without a mismatch, then lights it", async () => {
+  const box = () =>
+    createSSRApp({ render: () => h(SkeletonBox, { width: 80 }) });
+  const container = document.body.appendChild(document.createElement("div"));
+  container.innerHTML = await renderToString(box());
+  const served = container.querySelector("[skullet-bar]")!;
+
+  const warn = vi.spyOn(console, "warn");
+  const error = vi.spyOn(console, "error");
+  app = box();
+  app.mount(container);
+  await expect.poll(() => served.shadowRoot?.querySelector("div")).toBeTruthy();
+
+  expect(container.querySelector("[skullet-bar]")).toBe(served);
+  expect(warn).not.toHaveBeenCalled();
+  expect(error).not.toHaveBeenCalled();
 });

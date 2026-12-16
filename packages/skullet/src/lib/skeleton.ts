@@ -39,8 +39,6 @@ export function createSkeletonBox(
   const element = document.createElement("span");
   element.setAttribute(ATTR_BAR, "");
   Object.assign(element.style, skeletonBoxStyle(options));
-  requestAnimationFrame(() => {
-    if (element.isConnected) shimmer(element);
-  });
+  shimmer(element);
   return element;
 }

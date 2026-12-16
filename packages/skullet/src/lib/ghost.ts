@@ -1,4 +1,5 @@
 import {
+  ATTR_BAR,
   ATTR_BLOCK,
   ATTR_LAYER,
   ATTR_EXITING,
@@ -16,7 +17,7 @@ import { noteSkeleton } from "./plan";
 import { isDev, warnOnce } from "./dev";
 import { changesSkeleton, measureSkeleton } from "./measure";
 import { flushShapes, forgetShape, recallShape } from "./shapes";
-import { drawSkeleton } from "./shimmer";
+import { drawSkeleton, shimmer } from "./shimmer";
 import { autoKey, restore } from "./snapshot";
 import { addStyles, removeStyles } from "./styles";
 
@@ -312,5 +313,20 @@ export class Ghost {
     this.root.removeEventListener("load", this.schedule, true);
     removeEventListener("resize", this.schedule);
     removeStyles();
+  }
+}
+
+/** Draws a cloned skeleton again, as a clone leaves every shadow root behind. */
+export function redraw(
+  copy: Element,
+  options: Pick<GhostOptions, "id" | "remember">,
+) {
+  const loading = copy.querySelector<HTMLElement>(`[${ATTR_LOADING}]`);
+  if (loading) new Ghost(loading, { ...options, exact: true }).destroy();
+  // Any other box is drawn as a bone
+  for (const box of copy.querySelectorAll<HTMLElement>(
+    `[${ATTR_OWN}] [${ATTR_BAR}]`,
+  )) {
+    shimmer(box);
   }
 }

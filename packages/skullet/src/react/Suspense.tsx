@@ -2,14 +2,13 @@
 
 import React from "react";
 import {
-  ATTR_LOADING,
   ATTR_PANE,
   ATTR_REVEAL,
   boxOf,
   fadeIn,
   fadeOut,
-  Ghost,
   Memory,
+  redraw,
 } from "../lib";
 import { useRemember, useReveal } from "./config";
 import { Loading, Styles, useIsomorphicLayoutEffect, useStyles } from "./parts";
@@ -57,10 +56,7 @@ const Fallback = ({
         });
         reveal.prepend(copy);
 
-        // A clone leaves its bones' shadow root behind; draw them again
-        const loading = copy.querySelector<HTMLElement>(`[${ATTR_LOADING}]`);
-        if (loading)
-          new Ghost(loading, { id, exact: true, remember }).destroy();
+        redraw(copy, { id, remember });
         fadeOut(copy, box).then(() => copy.remove());
       });
     };

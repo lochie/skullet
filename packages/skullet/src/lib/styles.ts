@@ -76,6 +76,12 @@ skullet-reveal[loading]:not(:defined) {
   background-repeat: no-repeat;
 }
 
+/* Holds its own light; no weight, so any position given to it wins */
+:where([${ATTR_BAR}]) {
+  position: relative;
+  isolation: isolate;
+}
+
 /* Containers keep their surface; what they hold is drawn by bones, measured before the first paint */
 @scope ([${ATTR_LOADING}]) to ([${ATTR_OWN}], [${ATTR_LAYER}]) {
   :scope,

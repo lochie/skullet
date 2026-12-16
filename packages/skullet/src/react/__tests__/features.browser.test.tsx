@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { bonesIn } from "@skullet/test-cases";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SkulletProvider } from "../config";
-import { Skeleton } from "../Skeleton";
+import { Skeleton, SkeletonBox } from "../Skeleton";
 import { SkeletonSuspense } from "../Suspense";
 import { forgetShapes, setDebug } from "../../lib";
 
@@ -361,6 +361,49 @@ describe("SkeletonSuspense", () => {
     await until(() =>
       expect(container.querySelectorAll("[skullet-exiting]")).toHaveLength(0),
     );
+  });
+
+  it("keeps a box lit in the copy that fades out, in step with where it was", async () => {
+    let resolve!: () => void;
+    let ready = false;
+    const promise = new Promise<void>((done) => {
+      resolve = () => {
+        ready = true;
+        done();
+      };
+    });
+    const Profile = () => {
+      if (!ready) throw promise;
+      return <Card user={ADA} />;
+    };
+    render(
+      <SkulletProvider reveal="together">
+        <SkeletonSuspense
+          skeleton={
+            <div {...{ "skullet-own": "" }}>
+              <SkeletonBox width={80} height={20} />
+            </div>
+          }
+        >
+          <Profile />
+        </SkeletonSuspense>
+      </SkulletProvider>,
+    );
+    const light = (pane: string) =>
+      container
+        .querySelector(`${pane} [skullet-bar]`)
+        ?.shadowRoot?.querySelector<HTMLElement>("div > div");
+    await expect.poll(() => light("[skullet-pane]")).toBeTruthy();
+    const { left } = light("[skullet-pane]")!.style;
+
+    await act(async () => {
+      resolve();
+      await promise;
+    });
+    await expect.poll(() => light("[skullet-exiting]")).toBeTruthy();
+    const copy = light("[skullet-exiting]")!;
+    expect(copy.style.left).toBe(left);
+    expect(copy.getAnimations()[0]!.startTime).toBe(0);
   });
 
   it("works inside an app's own Suspense too", () => {

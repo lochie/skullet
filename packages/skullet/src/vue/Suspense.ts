@@ -8,14 +8,13 @@ import {
   type PropType,
 } from "vue";
 import {
-  ATTR_LOADING,
   ATTR_PANE,
   ATTR_REVEAL,
   boxOf,
   fadeIn,
   fadeOut,
-  Ghost,
   Memory,
+  redraw,
 } from "../lib";
 import { useSkullet } from "./config";
 import { Loading, useStyles } from "./Skeleton";
@@ -62,12 +61,7 @@ const Fallback = defineComponent({
         });
         reveal.prepend(copy);
 
-        // A clone leaves its skeleton's shadow root behind; draw it again
-        const loading = copy.querySelector<HTMLElement>(`[${ATTR_LOADING}]`);
-        if (loading) {
-          const { id, remember } = props;
-          new Ghost(loading, { id, exact: true, remember }).destroy();
-        }
+        redraw(copy, { id: props.id, remember: props.remember });
         fadeOut(copy, box).then(() => copy.remove());
       };
     });

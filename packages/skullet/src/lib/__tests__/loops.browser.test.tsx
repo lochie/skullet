@@ -154,16 +154,23 @@ describe("looping animations", () => {
     const root = stage();
     const reveal = new Reveal(root, { reveal: "together" });
     reveal.load(html(`<img width="40" height="40" src="${PIXEL}" />`));
-    reveal.show(html(`<img width="40" height="40" src="${PIXEL}#next" />`));
+    // Never answers on its own, so its bone is there to see
+    const content = reveal.show(
+      html(
+        `<img width="40" height="40" src="http://10.255.255.1/photo.png" />`,
+      ),
+    );
 
     await expect
       .poll(() =>
         loops.some((loop) => {
           const target = (loop.effect as KeyframeEffect).target;
-          return target?.parentElement === root;
+          const host = (target?.getRootNode() as ShadowRoot).host;
+          return host?.parentElement === root;
         }),
       )
       .toBe(true);
+    content.querySelector("img")!.src = PIXEL;
     await allStop();
     reveal.destroy();
   });
@@ -196,8 +203,7 @@ describe("looping animations in the wrappers", () => {
   ])("stop when a React %s unmounts", async (_name, ui) => {
     const root = createRoot(stage());
     act(() => root.render(ui));
-    await Promise.resolve(); // Measured a microtask on
-    expect(running().length).toBeGreaterThan(0);
+    await expect.poll(() => running().length).toBeGreaterThan(0);
 
     act(() => root.unmount());
     await allStop();
