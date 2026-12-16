@@ -127,6 +127,24 @@
   // A new object each change: keyed by name, Svelte would resume a pane still leaving, popped out and faded
   const showing = $derived({ key });
 
+  const view = $derived({
+    key,
+    data,
+    error,
+    shown,
+    id: props.id,
+    label: props.label,
+    exact: real != null,
+    remember,
+  });
+
+  // What one pane shows, as it last was once it's leaving: Svelte updates a pane's insides before it stops them
+  function held() {
+    const own = untrack(() => showing);
+    let last = untrack(() => view);
+    return () => (showing === own ? (last = view) : last);
+  }
+
   // The pane on screen, and the memory of its shape when it's content
   let current: HTMLElement | null = null;
   let remembered: Memory | null = null;
@@ -161,8 +179,6 @@
     return removeStyles;
   });
 
-  const pane = { [ATTR_PANE]: '' };
-
   // The fades are the core's; Svelte only needs to know how long to keep the node
   const duration = () => (prefersReducedMotion() ? 0 : exitDuration(config.reveal));
 
@@ -183,6 +199,9 @@
     let controller = new Ghost(node, { ...options, settle: true });
     return {
       update(next: GhostOptions) {
+        const names = Object.keys(next) as (keyof GhostOptions)[];
+        if (names.every((name) => next[name] === options[name])) return;
+        options = next;
         controller.destroy();
         controller = new Ghost(node, { ...next, settle: true });
       },
@@ -218,10 +237,11 @@
   style={props.style}
 >
   {#key showing}
-    <div {...pane} use:track in:enter out:exit>
-      {#if loading}
-        {#if props.label}
-          <span {...{ [ATTR_STATUS]: '' }}>{props.label}</span>
+    {@const pane = held()}
+    <div {...{ [ATTR_PANE]: '' }} use:track in:enter out:exit>
+      {#if pane().key === 'skeleton'}
+        {#if pane().label}
+          <span {...{ [ATTR_STATUS]: '' }}>{pane().label}</span>
         {/if}
         {#if props.skeleton}
           <div {...{ [ATTR_OWN]: '' }} aria-hidden="true" inert>{@render props.skeleton()}</div>
@@ -232,38 +252,38 @@
             aria-hidden="true"
             inert
             use:ghost={{
-              id: props.id,
-              exact: real != null,
-              refetch: data != null,
-              remember,
+              id: pane().id,
+              exact: pane().exact,
+              refetch: pane().data != null,
+              remember: pane().remember,
             }}
           >
-            <div {...{ [ATTR_GHOST]: '' }}>{@render render(shown)}</div>
+            <div {...{ [ATTR_GHOST]: '' }}>{@render render(pane().shown)}</div>
             <div {...{ [ATTR_SNAPSHOT]: '' }}></div>
             <div {...{ [ATTR_LAYER]: '' }}></div>
           </div>
           <!-- svelte-ignore hydration_html_changed -->
           {@html scriptTag()}
         {/if}
-      {:else if error}
-        {@render props.errorMessage?.(error)}
-      {:else if props.empty}
+      {:else if pane().key === 'error'}
+        {@render props.errorMessage?.(pane().error)}
+      {:else if pane().key === 'empty'}
         {#if props.emptyMessage}
           {@render props.emptyMessage()}
         {:else}
-          {@render render(data)}
+          {@render render(pane().data)}
         {/if}
       {:else}
         <div
           use:memory={{
-            id: props.id,
-            data,
+            id: pane().id,
+            data: pane().data,
             rendered: driven,
             sample: props.sample !== undefined,
-            remember,
+            remember: pane().remember,
           }}
         >
-          {@render render(data)}
+          {@render render(pane().data)}
         </div>
       {/if}
     </div>
