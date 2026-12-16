@@ -20,8 +20,10 @@ import {
 
 const media = MEDIA_TAGS.join(", ");
 const text = TEXT_TAGS.join(", ");
+// Taken out of flow and hidden from screen readers, an empty element is a library's layout probe, not text awaiting data
+const probe = `:scope [aria-hidden="true"] :is([style*="position: absolute"], [style*="position:absolute"])`;
 // The inner :is() looks spare, but WebKit ignores a descendant selector straight inside :not() in @scope
-const emptyText = `:scope :is(${text}):empty:not(:is(svg *, [${ATTR_IGNORE}], [${ATTR_IGNORE}] *))`;
+const emptyText = `:scope :is(${text}):empty:not(:is(svg *, [${ATTR_IGNORE}], [${ATTR_IGNORE}] *, ${probe}))`;
 
 /** The whole stylesheet, for rendering into a page yourself. */
 export const SKULLET_CSS = `

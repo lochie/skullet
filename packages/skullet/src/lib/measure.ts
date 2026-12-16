@@ -294,7 +294,9 @@ const countLabels = (element: Element) => {
       pieces.push(lineRects(range).filter((r) => r.width || r.height));
     } else if (isEmptyText(node as Element)) {
       nodes++;
-      pieces.push([...(node as Element).getClientRects()]);
+      const rects = [...(node as Element).getClientRects()];
+      // Nothing to see: an ignored spacer, or a probe a text morph measures with
+      if (rects.some((r) => r.width && r.height)) pieces.push(rects);
     }
   }
   // No layout to go by

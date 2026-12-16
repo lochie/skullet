@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { bonesIn } from "@skullet/test-cases";
 import { Ghost } from "..";
 
 const ghosts: Ghost[] = [];
@@ -92,5 +93,42 @@ describe("empty elements while loading", () => {
     expect(
       getComputedStyle(root.querySelector("span")!, "::before").content,
     ).toBe('"000000"');
+  });
+
+  // What torph 0.2 renders for "Copy", its probes 100px off the label
+  const MORPH = `<span><span aria-hidden="true"><i style="position: absolute; left: 0; top: 0"><i style="position: absolute; left: 100px; top: 0"></i><i style="position: absolute; left: 0; top: 100px"></i></i>Copy</span></span>`;
+
+  it("draws nothing for the empty probes a text morph measures with", () => {
+    const root = mount(
+      `<div style="position:relative;width:60px;font:16px/24px sans-serif">${MORPH}</div>`,
+    );
+    load(root);
+    const bones = bonesIn(root).map((bone) => bone.getBoundingClientRect());
+    expect(bones).toHaveLength(1);
+    expect(bones[0]!.right).toBeLessThan(
+      root.getBoundingClientRect().left + 60,
+    );
+  });
+
+  it("draws a button around a morphing label as one block", () => {
+    const root = mount(
+      `<button style="position:relative;border:0;padding:8px;background:#888">${MORPH}</button>`,
+    );
+    load(root);
+    expect(bonesIn(root)).toHaveLength(1);
+    expect(bonesIn(root)[0]!.getBoundingClientRect().height).toBeCloseTo(
+      root.querySelector("button")!.getBoundingClientRect().height,
+      0,
+    );
+  });
+
+  it("still supplies a line for empty text in a hidden subtree, or out of flow", () => {
+    const root = mount(
+      `<div aria-hidden="true"><b></b></div><b style="position: absolute"></b>`,
+    );
+    load(root);
+    for (const text of root.querySelectorAll("b")) {
+      expect(getComputedStyle(text, "::before").content).toBe('"000000"');
+    }
   });
 });
