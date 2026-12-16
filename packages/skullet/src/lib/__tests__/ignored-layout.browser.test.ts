@@ -61,6 +61,19 @@ it("does not fill empty descendants of an ignored element", () => {
   expect(bonesIn(root)).toHaveLength(0);
 });
 
+it("leaves an author's own icon in an ignored element alone", () => {
+  const style = document.head.appendChild(document.createElement("style"));
+  style.textContent = `.icon::before { content: "★"; }`;
+  const root = mount(
+    `<div skullet-ignore><i class="icon"></i></div><i class="icon" skullet-ignore></i>`,
+  );
+  load(root);
+  for (const icon of root.querySelectorAll(".icon")) {
+    expect(getComputedStyle(icon, "::before").content).toBe('"★"');
+  }
+  style.remove();
+});
+
 it("keeps placeholder text for unmarked empty spans and table cells", () => {
   const root = mount(
     `<span></span><table><tbody><tr><td></td></tr></tbody></table>`,

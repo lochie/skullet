@@ -13,9 +13,9 @@ import {
 } from "./constants";
 import { reportLoading } from "./debug";
 import { noteSkeleton } from "./plan";
-import { warnOnce } from "./dev";
+import { isDev, warnOnce } from "./dev";
 import { measureSkeleton } from "./measure";
-import { flushShapes, recallShape } from "./shapes";
+import { flushShapes, forgetShape, recallShape } from "./shapes";
 import { drawSkeleton } from "./shimmer";
 import { autoKey, restore } from "./snapshot";
 import { addStyles, removeStyles } from "./styles";
@@ -27,6 +27,8 @@ export type GhostOptions = {
   exact?: boolean;
   /** Its data is still set: a refetch over what's on screen, not a new load. */
   refetch?: boolean;
+  /** `false` draws from no remembered shape. */
+  remember?: boolean;
 };
 
 type Source = "ghost" | "recall" | "fallback";
@@ -78,6 +80,21 @@ const hasContent = (element: Element) =>
   !!element.firstElementChild || !!element.textContent?.trim();
 
 /** Draws a skeleton over content laid out unseen in `root`, so it takes exactly the content's space. */
+// System colours follow color-scheme, which a page dark by a media query alone never sets: its skeletons stay light
+function checkColorScheme(root: HTMLElement) {
+  const style = getComputedStyle(root);
+  if (
+    style.colorScheme === "normal" &&
+    style.getPropertyValue("--skullet-base").includes("light-dark(") &&
+    matchMedia("(prefers-color-scheme: dark)").matches
+  ) {
+    warnOnce(
+      "color-scheme",
+      "This page sets no `color-scheme`, so skeletons use their light colours. If it has a dark mode, set it there — `:root { color-scheme: light dark }` to follow the OS, or `.dark { color-scheme: dark }` for a class.",
+    );
+  }
+}
+
 export class Ghost {
   private ghost: HTMLElement;
   private snapshot: HTMLElement;
@@ -103,6 +120,13 @@ export class Ghost {
     this.layer = child(root, ATTR_LAYER);
 
     this.hadContent = hasContent(this.ghost);
+    if (isDev) checkColorScheme(root);
+
+    // Turned off after a shape was stored: what was kept goes too, not just what's next
+    if (options.remember === false) {
+      const key = options.id ?? autoKey(this.ghost);
+      if (key) forgetShape(key);
+    }
 
     const reveal = root.closest(`[${ATTR_REVEAL}]`);
     if (reveal) {
@@ -159,7 +183,9 @@ export class Ghost {
     if ((settled || own) && this.hadContent) {
       next = "ghost";
     } else {
-      const key = this.options.id ?? autoKey(this.ghost);
+      const key =
+        this.options.remember !== false &&
+        (this.options.id ?? autoKey(this.ghost));
       if (key) {
         flushShapes(key);
         html = recallShape(key);

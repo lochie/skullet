@@ -30,8 +30,32 @@
     font-size: 0.75rem;
     font-weight: 300;
     line-height: 1.6;
+    // The mono stack has no contextual alternates; it spares the morph a canvas probe per symbol
+    font-variant-ligatures: no-contextual;
 
     max-height: 14.5rem;
     overflow-y: scroll;
   }
+}
+
+// Static tokens carry `data-kind`, morphing ones the box's own `torph-kind`
+$kinds: (
+  comment: #858585,
+  string: #cfcfcf,
+  keyword: #a3a3a3,
+  number: #cfcfcf,
+  tag: #ffffff,
+  type: #ffffff,
+  function: #ffffff,
+  punctuation: #858585,
+);
+
+@each $kind, $color in $kinds {
+  .container pre :is([data-kind="#{$kind}"], [torph-kind="#{$kind}"]) {
+    color: $color;
+  }
+}
+
+.container pre :is([data-kind="comment"], [torph-kind="comment"]) {
+  font-style: italic;
 }

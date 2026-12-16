@@ -11,6 +11,7 @@ import {
   ATTR_PANE,
   ATTR_REVEAL,
   ATTR_STATUS,
+  ATTR_SNAPSHOT,
   ATTR_XRAY,
   BASE,
   MEDIA_TAGS,
@@ -49,6 +50,11 @@ skullet-reveal[loading]:not(:defined) {
   display: none !important;
 }
 
+/* Keep positioned descendants below the later sibling bones layer. */
+[${ATTR_LOADING}] > :is([${ATTR_GHOST}], [${ATTR_SNAPSHOT}]) {
+  isolation: isolate;
+}
+
 [${ATTR_LAYER}] {
   position: absolute;
   inset: 0;
@@ -76,12 +82,9 @@ skullet-reveal[loading]:not(:defined) {
   }
 
   /* A line to measure in empty text; content only, never a size, or a dot-sized span would grow round it */
-  :scope :is(${text}):empty:not(svg *, [${ATTR_IGNORE}])::before {
+  /* The inner :is() looks spare, but WebKit ignores a descendant selector straight inside :not() in @scope */
+  :scope :is(${text}):empty:not(:is(svg *, [${ATTR_IGNORE}], [${ATTR_IGNORE}] *))::before {
     content: "000000";
-  }
-
-  :scope [${ATTR_IGNORE}] :is(${text}):empty::before {
-    content: none;
   }
 
   /* Leaves are drawn by bones, so their own paint never shows; visibility, as measuring reads it */
