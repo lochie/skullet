@@ -5,11 +5,13 @@ import {
   ATTR_COVERED,
   ATTR_GHOST,
   ATTR_INACTIVE,
+  ATTR_IGNORE,
   ATTR_LOADING,
   ATTR_OWN,
   ATTR_PANE,
   ATTR_REVEAL,
   ATTR_STATUS,
+  ATTR_SNAPSHOT,
   ATTR_XRAY,
   BASE,
   MEDIA_TAGS,
@@ -48,6 +50,11 @@ skullet-reveal[loading]:not(:defined) {
   display: none !important;
 }
 
+/* Keep positioned descendants below the later sibling bones layer. */
+[${ATTR_LOADING}] > :is([${ATTR_GHOST}], [${ATTR_SNAPSHOT}]) {
+  isolation: isolate;
+}
+
 [${ATTR_LAYER}] {
   position: absolute;
   inset: 0;
@@ -75,7 +82,8 @@ skullet-reveal[loading]:not(:defined) {
   }
 
   /* A line to measure in empty text; content only, never a size, or a dot-sized span would grow round it */
-  :scope :is(${text}):empty:not(svg *, [aria-hidden="true"], [${ATTR_BLOCK}])::before {
+  /* The inner :is() looks spare, but WebKit ignores a descendant selector straight inside :not() in @scope */
+  :scope :is(${text}):empty:not(:is(svg *, [aria-hidden="true"], [${ATTR_BLOCK}], [${ATTR_IGNORE}], [${ATTR_IGNORE}] *))::before {
     content: "000000";
   }
 

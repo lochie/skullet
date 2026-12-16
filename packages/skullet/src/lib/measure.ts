@@ -7,6 +7,7 @@ import {
   MEDIA_TAGS,
   TEXT_TAGS,
 } from "./constants";
+import type { Shape } from "./silhouette";
 
 /** A box to draw, relative to the layer it was measured against. */
 export type SkeletonRect = {
@@ -15,6 +16,8 @@ export type SkeletonRect = {
   width: number;
   height: number;
   radius: string;
+  /** Drawn as this rather than the whole box. */
+  shape?: Shape;
 };
 
 type Rect = { left: number; right: number; top: number; bottom: number };
@@ -219,8 +222,8 @@ const TEXT = new Set(TEXT_TAGS);
 
 const LINE_GAP = 0.4; // of the font size — wider than a space, so one line of text stays one bar
 
-// matches a zero alpha in both `rgba(0, 0, 0, 0)` and `color(srgb 0 0 0 / 0)`
-const TRANSPARENT = /[,/]\s*0\)$/;
+// matches a zero alpha in both `rgba(0, 0, 0, 0)` and `color(srgb 0 0 0 / 0)`, never the last channel of `rgb(0, 0, 0)`
+const TRANSPARENT = /(?:rgba\([^)]*,|\/)\s*0\)/;
 
 // Unset reads as "" outside a browser engine, which is no paint either
 const isSet = (value: string, none: string) => value !== "" && value !== none;
@@ -248,8 +251,12 @@ const isRule = (shadow: string) => {
   );
 };
 
+// A layer in a transparent colour paints nothing, like the `0 0 #0000` ones Tailwind's shadow and ring utilities leave
 const shadowPaints = (boxShadow: string) =>
-  isSet(boxShadow, "none") && !boxShadow.split(/,(?![^(]*\))/).every(isRule);
+  isSet(boxShadow, "none") &&
+  !boxShadow
+    .split(/,(?![^(]*\))/)
+    .every((shadow) => isRule(shadow) || TRANSPARENT.test(shadow));
 
 const isPainted = (style: CSSStyleDeclaration) =>
   (isSet(style.backgroundColor, "transparent") &&
@@ -334,6 +341,25 @@ function radiusOf(element: Element, style: CSSStyleDeclaration) {
   return same && parentStyle.overflow !== "visible"
     ? parentStyle.borderRadius
     : style.borderRadius || "0px";
+}
+
+const px = (value: string) => parseFloat(value) || 0;
+
+// An svg's content box, unturned, about the middle of the box it takes up; one with a surface of its own is that box
+function shapeOf(
+  element: Element,
+  style: CSSStyleDeclaration,
+): Pick<Shape, "svg" | "width" | "height"> | null {
+  if (element.localName !== "svg" || isPainted(style)) return null;
+  if (element.hasAttribute(ATTR_BLOCK)) return null;
+  const inset = style.boxSizing === "border-box" ? 1 : 0;
+  const width =
+    px(style.width) - inset * (px(style.paddingLeft) + px(style.paddingRight));
+  const height =
+    px(style.height) - inset * (px(style.paddingTop) + px(style.paddingBottom));
+  return width > 0 && height > 0
+    ? { svg: element as SVGSVGElement, width, height }
+    : null;
 }
 
 function toBars(lines: Line[]): SkeletonRect[] {
@@ -447,15 +473,25 @@ export function measureSkeleton(
       if (style.display === "none") continue;
 
       if (isBlock(element, style)) {
-        const visible = clipped(element.getBoundingClientRect(), clip);
+        const whole = element.getBoundingClientRect();
+        const visible = clipped(whole, clip);
         if (visible) {
           const box = local(visible);
+          const full = local(whole);
+          const shape = shapeOf(element, style);
           blocks.push({
             x: box.left,
             y: box.top,
             width: box.right - box.left,
             height: box.bottom - box.top,
             radius: roundedBy(clip, visible, radiusOf(element, style), style),
+            ...(shape && {
+              shape: {
+                ...shape,
+                x: (full.left + full.right - shape.width) / 2 - box.left,
+                y: (full.top + full.bottom - shape.height) / 2 - box.top,
+              },
+            }),
           });
         }
         if (!isMedia(element)) covered.add(element);

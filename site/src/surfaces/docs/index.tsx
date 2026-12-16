@@ -86,6 +86,7 @@ const API: [title: string, rows: Row[]][] = [
       ["sample", "T", "Stands in for data to draw the first skeleton."],
       ["loading", "boolean", "Shows the skeleton, even over data."],
       ["id", "string", "Remembers the shape under this key."],
+      ["remember", "boolean", "false stores no shape and reads none."],
       ["label", "string", "Read to screen readers while loading."],
       ["skeleton", "ReactNode", "Shown instead of the measured skeleton."],
       ["empty", "boolean", "Shows emptyMessage in place of the content."],
@@ -107,6 +108,7 @@ const API: [title: string, rows: Row[]][] = [
     [
       ["skeleton", "ReactNode", "The content, rendered from sample data."],
       ["id", "string", "Remembers the shape under this key."],
+      ["remember", "boolean", "false stores no shape and reads none."],
       ["label", "string", "Read to screen readers while suspended."],
       [
         "onReveal",
@@ -124,7 +126,12 @@ const API: [title: string, rows: Row[]][] = [
         "How content replaces its skeleton.",
       ],
       ["theme", "SkulletTheme", "Colours, animation, speed, radius and text."],
-      ["mode", '"light" | "dark" | "system"', "Which colours to use."],
+      ["remember", "boolean", "false stores no shapes, for everything inside."],
+      [
+        "mode",
+        '"light" | "dark" | "system"',
+        "Which colours to use; system follows color-scheme.",
+      ],
       [
         "text",
         "SkulletText",
@@ -147,6 +154,7 @@ const API: [title: string, rows: Row[]][] = [
     [
       ["element", "HTMLElement", "Where the skeleton and content go."],
       ["id", "string", "Remembers the shape under this key."],
+      ["remember", "boolean", "false stores no shape and reads none."],
       ["reveal", "RevealMode", "How content replaces its skeleton."],
       ["label", "string", "Read to screen readers while loading."],
       [
@@ -167,6 +175,7 @@ const API: [title: string, rows: Row[]][] = [
     "skullet-reveal",
     [
       ["id", "attribute", "Remembers the shape under this key."],
+      ["remember", "attribute", '"false" stores no shape and reads none.'],
       ["loading", "attribute", "Starts with its children as a skeleton."],
       ["reveal", "attribute", "How content replaces its skeleton."],
       ["label", "attribute", "Read to screen readers while loading."],
@@ -468,7 +477,9 @@ Avatar.Skeleton = () => <SkeletonBox width={40} height={40} radius="50%" />;`}
         <p>
           Shapes stay in <code>localStorage</code> after sign-out, so the next
           person on the device would see the outline of the last one’s inbox.
-          Call <code>forgetShapes()</code> on sign-out to clear them.
+          Call <code>forgetShapes()</code> on sign-out to clear them. To
+          remember nothing, set <code>remember={"{false}"}</code> on the
+          provider or a skeleton.
         </p>
       </Callout>
     </Section>
@@ -602,6 +613,14 @@ const wipeDown: RevealSpec = {
         Each option is also a custom property, like <code>--skullet-base</code>,
         so any part of a page can set its own.
       </p>
+      <p>
+        In <code>system</code> mode, colours follow the page’s{" "}
+        <code>color-scheme</code> where each skeleton is drawn, so a{" "}
+        <code>.dark</code> class, a dark section or the OS all switch them. A
+        class-based dark mode needs <code>color-scheme</code> set with it, which
+        next-themes does for you.
+      </p>
+      <CodeBlock code={`.dark {\n  color-scheme: dark;\n}`} />
     </Section>
 
     <Section id="server" title="Server rendering">
@@ -792,6 +811,98 @@ const { data } = useLazyFetch("/api/user");
         <code>skullet/styles.css</code> in the page’s head too, so a skeleton
         waiting for the script stays blank rather than showing sample content.
       </p>
+      <div className={styles.recipe}>
+        <h3>SolidJS</h3>
+        <p>
+          In a client-rendered Solid 2 app, give each list a stable{" "}
+          <code>id</code> and mount the JSX in a container that the web
+          component can move between panes. Pass a copy to <code>load()</code>{" "}
+          and the live container to <code>show()</code> so Solid keeps control
+          of reactive content.
+        </p>
+        <CodeBlock
+          code={`import { For, Show, createEffect, onCleanup } from "solid-js";
+import { render } from "@solidjs/web";
+import "skullet/element";
+
+function ResultList(props) {
+  return (
+    <ul>
+      <For each={props.items} fallback={<li>No results.</li>}>
+        {(item) => (
+          <li>
+            <strong>{item.title}</strong>
+            <p>{item.detail}</p>
+          </li>
+        )}
+      </For>
+    </ul>
+  );
+}
+
+export function Results(props) {
+  let host;
+  let content;
+  let dispose;
+  const sample = (
+    <div>
+      <ul>
+        <li>
+          <strong>Result title</strong>
+          <p>A short description.</p>
+        </li>
+      </ul>
+    </div>
+  );
+
+  createEffect(
+    () => props.loading,
+    (loading) => {
+      if (!content) {
+        content = document.createElement("div");
+        dispose = render(
+          () => (
+            <Show when={props.items}>
+              <ResultList items={props.items} />
+            </Show>
+          ),
+          content,
+        );
+      }
+
+      if (loading) {
+        const shape = props.items == null ? sample : content;
+        host.load(shape.cloneNode(true));
+      } else {
+        host.show(content);
+      }
+    },
+  );
+  onCleanup(() => dispose?.());
+
+  return (
+    <section>
+      <button type="button" disabled={props.loading} onClick={props.onReload}>
+        {props.error ? "Retry" : "Reload"}
+      </button>
+      <Show when={props.error}>
+        <p role="alert">Could not load results.</p>
+      </Show>
+      <skullet-reveal id={props.id} ref={host} label="Loading results" />
+    </section>
+  );
+}`}
+        />
+        <p>
+          Start with <code>loading</code> set and no <code>items</code>. Have{" "}
+          <code>onReload</code> start the request. On success, pass an array of
+          items with a <code>title</code> and <code>detail</code>, then clear{" "}
+          <code>loading</code>. Keep the previous items during a reload so the
+          skeleton can reuse their shape. On failure, set <code>error</code>{" "}
+          and clear <code>loading</code> so the reader can retry. Match the
+          sample to the expected number and shape of results.
+        </p>
+      </div>
     </Section>
 
     <Section id="testing" title="Testing">
