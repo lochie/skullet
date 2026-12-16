@@ -1,5 +1,13 @@
 import { bonesIn } from "@skullet/test-cases";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { page } from "vitest/browser";
 import {
   addStyles,
@@ -8,6 +16,7 @@ import {
   Ghost,
   removeStyles,
 } from "..";
+import { HIGHLIGHT } from "../constants";
 import { PEAK, SLANT_TAN } from "../shimmer";
 
 // Held for the file, as a mounted component would: each Ghost here is destroyed straight away
@@ -240,5 +249,24 @@ describe("radius", () => {
     const bar = document.body.appendChild(createSkeletonBox());
     expect(getComputedStyle(bar).borderTopLeftRadius).toBe("6px");
     document.body.style.removeProperty("--skullet-radius");
+  });
+});
+
+describe("default highlight", () => {
+  it("follows color-scheme, and stays plain without light-dark()", async () => {
+    const painted = (highlight: string, scheme: string) => {
+      const element = document.body.appendChild(document.createElement("div"));
+      element.style.cssText = `color-scheme: ${scheme}; background-color: ${highlight}`;
+      return getComputedStyle(element).backgroundColor;
+    };
+    expect(painted(HIGHLIGHT, "light")).toBe("rgba(255, 255, 255, 0.4)");
+    expect(painted(HIGHLIGHT, "dark")).toBe("rgba(255, 255, 255, 0.12)");
+
+    const supports = vi.spyOn(CSS, "supports").mockReturnValue(false);
+    // A query, so the module is evaluated again
+    const url = new URL("../constants.ts?plain", import.meta.url).href;
+    const plain = await import(/* @vite-ignore */ url);
+    supports.mockRestore();
+    expect(painted(plain.HIGHLIGHT, "light")).toBe("rgba(255, 255, 255, 0.12)");
   });
 });

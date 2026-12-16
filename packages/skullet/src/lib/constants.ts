@@ -21,9 +21,14 @@ export const ATTR_STATUS = "skullet-status"; // Read to screen readers in place 
 export const ATTR_XRAY = "skullet-xray"; // Debug, on any ancestor: shows the ghost through its bones
 export const ATTR_DEBUG = "skullet-debug"; // Debug outlines for this subtree alone
 
-// Themed by SkulletProvider; the fallbacks are translucent so one grey reads on light and dark pages alike
+// Themed by SkulletProvider; the fallback is translucent so one grey reads on light and dark pages alike
 export const BASE = "var(--skullet-base, rgb(128 128 128 / 0.2))";
-export const HIGHLIGHT = "var(--skullet-highlight, rgb(255 255 255 / 0.12))";
+// Checked, as a browser without light-dark() would shimmer icons in black and the rest not at all
+const LIGHT_DARK = globalThis.CSS?.supports?.(
+  "color",
+  "light-dark(#000, #fff)",
+);
+export const HIGHLIGHT = `var(--skullet-highlight, ${LIGHT_DARK ? "light-dark(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.12))" : "rgb(255 255 255 / 0.12)"})`;
 export const FADE_DURATION = 200;
 export const CASCADE_SPREAD = 320; // From the first piece of a sequenced reveal to the last
 export const RESIZE_DURATION = 280; // A reveal easing to its new height, when its skeleton guessed the content wrong
