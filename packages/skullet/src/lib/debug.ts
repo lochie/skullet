@@ -4,6 +4,7 @@ type Entry = {
   state: "loading" | "shown";
   source?: string;
   moved?: { width: number; height: number };
+  pinned?: boolean; // in something fixed, so it stays put as the page scrolls
 };
 
 const entries = new Map<Element, Entry>();
@@ -37,7 +38,7 @@ export function setDebug(on: boolean) {
 
 export function reportLoading(reveal: Element | null, source: string) {
   if (!reveal || !debugging(reveal)) return;
-  entries.set(reveal, { state: "loading", source });
+  entries.set(reveal, { state: "loading", source, pinned: pinned(reveal) });
   show();
 }
 
@@ -46,8 +47,21 @@ export function reportReveal(
   moved: { width: number; height: number },
 ) {
   if (!reveal || !debugging(reveal)) return;
-  entries.set(reveal, { ...entries.get(reveal), state: "shown", moved });
+  entries.set(reveal, {
+    pinned: pinned(reveal),
+    ...entries.get(reveal),
+    state: "shown",
+    moved,
+  });
   show();
+}
+
+function pinned(element: Element | null): boolean {
+  if (!element) return false;
+  return (
+    getComputedStyle(element).position === "fixed" ||
+    pinned(element.parentElement)
+  );
 }
 
 // Drawn at once, not on the next frame: a throttled page, like a test's iframe, may wait long for one
@@ -59,15 +73,17 @@ function show() {
 
 const PANEL_CSS = `
 :host { all: initial; }
-.box { position: fixed; box-sizing: border-box; border: 1px dashed; border-radius: 4px; }
+/* Outlines, as a border past the page's edge would make it scroll */
+.box { position: absolute; outline: 1px dashed; outline-offset: 1px; border-radius: 4px; }
+.pinned { position: fixed; }
 .label {
-  position: absolute; left: -1px; bottom: 100%; margin-bottom: 2px;
+  position: absolute; left: -2px; bottom: 100%; margin-bottom: 4px;
   padding: 1px 6px; border-radius: 4px; white-space: nowrap;
   font: 500 11px/16px ui-monospace, SFMono-Regular, Menlo, monospace; color: #fff;
 }
-.loading { border-color: #3b82f6; } .loading .label { background: #3b82f6; }
-.still { border-color: #22c55e; } .still .label { background: #16a34a; }
-.moved { border-color: #ef4444; border-style: solid; } .moved .label { background: #dc2626; }
+.loading { outline-color: #3b82f6; } .loading .label { background: #3b82f6; }
+.still { outline-color: #22c55e; } .still .label { background: #16a34a; }
+.moved { outline-color: #ef4444; outline-style: solid; } .moved .label { background: #dc2626; }
 .panel {
   position: fixed; right: 12px; bottom: 12px; display: flex; gap: 8px; align-items: center;
   padding: 6px 10px; border-radius: 8px; background: #111; color: #fff; pointer-events: auto;
@@ -80,8 +96,9 @@ function start() {
   if (typeof document === "undefined") return;
   if (!host?.isConnected) {
     host = document.createElement("div");
+    // In the page, not fixed over it: scrolling is off the main thread, so a fixed box trails its reveal
     host.style.cssText =
-      "position:fixed;inset:0;pointer-events:none;z-index:2147483647";
+      "position:absolute;top:0;left:0;width:100%;overflow-x:clip;pointer-events:none;z-index:2147483647";
     const shadow = host.attachShadow({ mode: "open" });
     shadow.innerHTML = `<style>${PANEL_CSS}</style><div class="boxes"></div>`;
     document.body.append(host);
@@ -125,7 +142,7 @@ const describe = ({ state, source, moved }: Entry) => {
   };
 };
 
-// Follows every tracked reveal each frame, so scrolling and layout never leave a box behind
+// Follows every tracked reveal each frame, so layout and inner scrollers never leave a box behind
 function draw() {
   frame = 0;
   if (!host?.shadowRoot) return;
@@ -135,6 +152,7 @@ function draw() {
     if (!reveal.isConnected || !debugging(reveal)) entries.delete(reveal);
   }
 
+  const origin = host.getBoundingClientRect();
   const items = [...entries];
   while (boxes.children.length > items.length) boxes.lastElementChild!.remove();
   items.forEach(([reveal, entry], index) => {
@@ -145,12 +163,13 @@ function draw() {
     }
     const rect = reveal.getBoundingClientRect();
     const { kind, text } = describe(entry);
-    box.className = `box ${kind}`;
+    const { left, top } = entry.pinned ? { left: 0, top: 0 } : origin;
+    box.className = `box ${kind}${entry.pinned ? " pinned" : ""}`;
     Object.assign(box.style, {
-      left: `${rect.left - 2}px`,
-      top: `${rect.top - 2}px`,
-      width: `${rect.width + 4}px`,
-      height: `${rect.height + 4}px`,
+      left: `${rect.left - left}px`,
+      top: `${rect.top - top}px`,
+      width: `${rect.width}px`,
+      height: `${rect.height}px`,
     });
     box.firstElementChild!.textContent = text;
   });

@@ -969,19 +969,21 @@ await screen.findByRole("heading", { name: "Ada Lovelace" });`}
               </code>
             )}
           </h3>
-          <table className={styles.table}>
-            <tbody>
-              {rows.map(([name, type, description]) => (
-                <tr key={`row-${name}-${type}-${description}`}>
-                  <td>
-                    <code>{name}</code>
-                  </td>
-                  <td>{type && <code>{type}</code>}</td>
-                  <td>{description}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className={styles.scroll}>
+            <table className={styles.table}>
+              <tbody>
+                {rows.map(([name, type, description]) => (
+                  <tr key={`row-${name}-${type}-${description}`}>
+                    <td>
+                      <code>{name}</code>
+                    </td>
+                    <td>{type && <code>{type}</code>}</td>
+                    <td>{description}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ))}
       <p>

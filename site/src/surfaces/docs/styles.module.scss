@@ -16,6 +16,10 @@
   color: var(--color);
 }
 
+.scroll {
+  overflow-x: auto;
+}
+
 .table {
   width: 100%;
   font-size: 0.8125rem;
