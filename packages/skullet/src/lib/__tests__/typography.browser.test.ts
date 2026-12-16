@@ -1,6 +1,11 @@
 import { bonesIn } from "@skullet/test-cases";
-import { afterEach, describe, expect, it } from "vitest";
-import { Ghost } from "..";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Ghost, INLINE_SCRIPT, SKULLET_CSS } from "..";
+
+const FONT = new URL(
+  "../../../../../site/src/fonts/OpenRunde-Bold.woff2",
+  import.meta.url,
+).href;
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -9,10 +14,10 @@ afterEach(() => {
 // Where the type's lines fall, measured the same way a browser lays the text out
 function lines(text: Element) {
   const style = getComputedStyle(text);
-  const context = document.createElement("canvas").getContext("2d")!;
+  const context = text.ownerDocument.createElement("canvas").getContext("2d")!;
   context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
   const box = context.measureText("H");
-  const range = document.createRange();
+  const range = text.ownerDocument.createRange();
   range.selectNodeContents(text);
   const rect = range.getClientRects()[0]!;
   const baseline =
@@ -61,5 +66,39 @@ describe("typography rules", () => {
   it("ignores a rule it doesn't know", () => {
     const { rect, type } = bar("--skullet-text-top: shoulder");
     expect(rect.top).toBeCloseTo(type.baseline - type.ascender, 0);
+  });
+
+  const FACE = `<style>@font-face { font-family: Late; src: url("${FONT}") }</style>`;
+  const LATE = `${FACE}<div skullet-loading style="position: relative; font: 40px/2 Late, monospace"><div skullet-ghost><span>Typography</span></div><div skullet-layer></div></div>`;
+
+  // Between the lines of the font that arrived, not those of the one it stood in for
+  const settlesOnItsFont = async (page: Document) => {
+    const root = page.querySelector<HTMLElement>("[skullet-loading]")!;
+    await page.fonts.ready;
+    await vi.waitFor(() => {
+      const type = lines(root.querySelector("span")!);
+      const rect = bonesIn(root)[0]!.getBoundingClientRect();
+      expect(rect.top).toBeCloseTo(type.baseline - type.ascender, 0);
+      expect(rect.bottom).toBeCloseTo(type.baseline + type.descender, 0);
+    });
+  };
+
+  it("reads a font again once it has loaded", async () => {
+    await document.fonts.ready;
+    document.body.innerHTML = LATE;
+    const ghost = new Ghost(document.querySelector("[skullet-loading]")!, {
+      exact: true,
+    });
+    await settlesOnItsFont(document);
+    ghost.destroy();
+  });
+
+  it("reads a font again once it has loaded, in server-rendered HTML", async () => {
+    const frame = document.createElement("iframe");
+    frame.width = "600";
+    frame.srcdoc = `<!doctype html><style>${SKULLET_CSS}</style>${LATE}<script>${INLINE_SCRIPT}</script>`;
+    document.body.append(frame);
+    await new Promise((resolve) => (frame.onload = resolve));
+    await settlesOnItsFont(frame.contentDocument!);
   });
 });

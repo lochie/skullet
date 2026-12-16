@@ -141,6 +141,7 @@ type Metrics = {
 };
 
 const metricsByFont = new Map<string, Metrics | null>();
+const unsettled = new Set<string>(); // read while a font was loading, so perhaps off its fallback
 
 // A range has no layout in jsdom
 const lineRects = (range: Range) => [...(range.getClientRects?.() ?? [])];
@@ -166,6 +167,7 @@ function metricsOf(style: CSSStyleDeclaration): Metrics | null {
     };
   }
   metricsByFont.set(font, metrics);
+  if (document.fonts?.status === "loading") unsettled.add(font);
   return metrics;
 }
 
@@ -451,6 +453,9 @@ export function measureSkeleton(
     onCovered?: (covered: Set<Element>) => void;
   } = {},
 ): SkeletonRect[] {
+  for (const font of unsettled) metricsByFont.delete(font);
+  unsettled.clear();
+
   const origin = layer.getBoundingClientRect();
   // Rects are post-transform; bones are drawn inside the same transform
   const scaleX = layer.offsetWidth ? origin.width / layer.offsetWidth : 1;
