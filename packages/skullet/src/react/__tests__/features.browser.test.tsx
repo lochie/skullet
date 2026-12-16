@@ -106,6 +106,49 @@ describe("accessibility", () => {
     render(ui(ADA));
     expect(reveal().hasAttribute("aria-busy")).toBe(false);
   });
+
+  it("reads its label once beside a skeleton of your own, taking no space", async () => {
+    const ui = (user: User | null, label?: string) => (
+      <Skeleton
+        data={user}
+        label={label}
+        skeleton={<p style={{ margin: "8px 0" }}>Drawn by hand</p>}
+      >
+        {(u) => <Card user={u} />}
+      </Skeleton>
+    );
+    render(ui(null));
+    expect(container.querySelector("[skullet-status]")).toBeNull();
+    const { height } = reveal().getBoundingClientRect();
+
+    render(ui(null, "Loading profile"));
+    expect(reveal().getAttribute("aria-busy")).toBe("true");
+    const statuses = container.querySelectorAll("[skullet-status]");
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0]!.textContent).toBe("Loading profile");
+    expect(statuses[0]!.closest("[aria-hidden]")).toBeNull();
+    expect(reveal().getBoundingClientRect().height).toBe(height);
+
+    render(ui(ADA, "Loading profile"));
+    expect(reveal().hasAttribute("aria-busy")).toBe(false);
+    await until(() =>
+      expect(container.querySelector("[skullet-status]")).toBeNull(),
+    );
+  });
+
+  it("draws no bone for the label of a skeleton inside another", () => {
+    const ui = (label?: string) => (
+      <Skeleton loading>
+        <p>Outer</p>
+        <Skeleton loading label={label} skeleton={<p>Drawn by hand</p>}>
+          <p>Inner</p>
+        </Skeleton>
+      </Skeleton>
+    );
+    render(ui("Loading profile"));
+    expect(container.querySelectorAll("[skullet-status]")).toHaveLength(1);
+    expect(bonesIn(container)).toHaveLength(1);
+  });
 });
 
 describe("sequence", () => {

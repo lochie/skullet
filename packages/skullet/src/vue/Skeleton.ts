@@ -196,12 +196,17 @@ export const Skeleton = defineComponent({
           data ?? (previous && previous.id === props.id ? previous.data : null);
         key = "skeleton";
         content = slots.skeleton
-          ? // Marked as drawing its own skeleton, so the reveal treats it as one
-            h(
-              "div",
-              { [ATTR_OWN]: "", "aria-hidden": "true" },
-              slots.skeleton(),
-            )
+          ? [
+              props.label
+                ? h("span", { [ATTR_STATUS]: "" }, props.label)
+                : null,
+              // Marked as drawing its own skeleton, so the reveal treats it as one
+              h(
+                "div",
+                { [ATTR_OWN]: "", "aria-hidden": "true" },
+                slots.skeleton(),
+              ),
+            ]
           : h(
               Loading,
               {

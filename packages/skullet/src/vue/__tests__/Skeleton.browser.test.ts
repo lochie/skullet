@@ -101,6 +101,41 @@ describe("Vue Skeleton", () => {
   });
 });
 
+describe("Vue label", () => {
+  it("is read once beside a skeleton of your own, taking no space", async () => {
+    const user: Ref<User | null> = ref(null);
+    const label: Ref<string | undefined> = ref();
+    const container = mount(() =>
+      h(
+        Skeleton,
+        { data: user.value, label: label.value },
+        {
+          default: ({ data }: { data: User }) => card(data),
+          skeleton: () => h("p", { style: "margin: 8px 0" }, "Drawn by hand"),
+        },
+      ),
+    );
+    const reveal = container.querySelector<HTMLElement>("[skullet-reveal]")!;
+    expect(container.querySelector("[skullet-status]")).toBeNull();
+    const { height } = reveal.getBoundingClientRect();
+
+    label.value = "Loading profile";
+    await nextTick();
+    expect(reveal.getAttribute("aria-busy")).toBe("true");
+    const statuses = container.querySelectorAll("[skullet-status]");
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0]!.textContent).toBe("Loading profile");
+    expect(statuses[0]!.closest("[aria-hidden]")).toBeNull();
+    expect(reveal.getBoundingClientRect().height).toBe(height);
+
+    user.value = ADA;
+    await nextTick();
+    expect(reveal.hasAttribute("aria-busy")).toBe(false);
+    await settle();
+    expect(container.querySelector("[skullet-status]")).toBeNull();
+  });
+});
+
 describe("Vue reveal event", () => {
   it("is emitted once content has come in over a skeleton", async () => {
     const user: Ref<User | null> = ref(null);

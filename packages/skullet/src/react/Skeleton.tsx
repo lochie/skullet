@@ -5,6 +5,7 @@ import {
   ATTR_BAR,
   ATTR_OWN,
   ATTR_REVEAL,
+  ATTR_STATUS,
   shimmer,
   skeletonBoxStyle,
   type MemoryOptions,
@@ -130,10 +131,13 @@ export function Skeleton<T>(props: SkeletonProps<T>) {
       data ?? (previous && previous.id === id ? previous.data : null);
     key = "skeleton";
     node = skeleton ? (
-      // Marked as drawing its own skeleton, so the reveal treats it as one
-      <div {...{ [ATTR_OWN]: "" }} aria-hidden>
-        {skeleton}
-      </div>
+      <>
+        {label && <span {...{ [ATTR_STATUS]: "" }}>{label}</span>}
+        {/* Marked as drawing its own skeleton, so the reveal treats it as one */}
+        <div {...{ [ATTR_OWN]: "" }} aria-hidden>
+          {skeleton}
+        </div>
+      </>
     ) : (
       <Loading
         id={id}

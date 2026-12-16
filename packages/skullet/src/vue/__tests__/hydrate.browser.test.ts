@@ -44,3 +44,31 @@ it("hydrates a server-rendered skeleton without a mismatch", async () => {
   expect(container.querySelector("[skullet-ghost]")).toBe(ghost);
   expect(bonesIn(container)).toHaveLength(1);
 });
+
+it("hydrates the label beside a skeleton of your own without a mismatch", async () => {
+  const custom = () =>
+    createSSRApp({
+      render: () =>
+        h(
+          Skeleton,
+          { loading: true, label: "Loading profile" },
+          {
+            default: () => h("p", "Ada Lovelace"),
+            skeleton: () => h("p", "Drawn by hand"),
+          },
+        ),
+    });
+  const container = document.body.appendChild(document.createElement("div"));
+  container.innerHTML = await renderToString(custom());
+  const status = container.querySelector("[skullet-status]");
+  expect(status?.textContent).toBe("Loading profile");
+
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const error = vi.spyOn(console, "error");
+  app = custom();
+  app.mount(container);
+
+  expect(warn).not.toHaveBeenCalled();
+  expect(error).not.toHaveBeenCalled();
+  expect(container.querySelector("[skullet-status]")).toBe(status);
+});

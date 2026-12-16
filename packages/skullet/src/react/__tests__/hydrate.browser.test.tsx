@@ -43,3 +43,23 @@ it("hydrates a server-rendered skeleton without a mismatch, then measures it", (
   expect(bonesIn(container)).toHaveLength(1);
   expect(container.offsetHeight).toBe(height);
 });
+
+it("hydrates the label beside a skeleton of your own without a mismatch", () => {
+  const ui = (
+    <Skeleton loading label="Loading profile" skeleton={<p>Drawn by hand</p>}>
+      <p>Ada Lovelace</p>
+    </Skeleton>
+  );
+  const container = document.body.appendChild(document.createElement("div"));
+  container.innerHTML = renderToString(ui);
+  const status = container.querySelector("[skullet-status]");
+  expect(status?.textContent).toBe("Loading profile");
+
+  const error = vi.spyOn(console, "error");
+  act(() => {
+    root = hydrateRoot(container, ui);
+  });
+
+  expect(error).not.toHaveBeenCalled();
+  expect(container.querySelector("[skullet-status]")).toBe(status);
+});

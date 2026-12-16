@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bonesIn, settle as settled } from "@skullet/test-cases";
+import Custom from "./Custom.svelte";
 import Flipping from "./Flipping.svelte";
 import Harness from "./Harness.svelte";
 import Provided from "./Provided.svelte";
@@ -95,6 +96,34 @@ describe("Svelte Skeleton", () => {
       "[skullet-pane]:not([skullet-exiting]) p",
     )!;
     expect(incoming.getAnimations().length).toBeGreaterThan(0); // cascading in
+  });
+});
+
+describe("Svelte label", () => {
+  it("is read once beside a skeleton of your own, taking no space", async () => {
+    const bare = document.body.appendChild(document.createElement("div"));
+    const unlabelled = mount(Custom, { target: bare, props: {} });
+    const target = document.body.appendChild(document.createElement("div"));
+    app = mount(Custom, { target, props: { label: "Loading profile" } });
+    flushSync();
+
+    const reveal = target.querySelector<HTMLElement>("[skullet-reveal]")!;
+    expect(reveal.getAttribute("aria-busy")).toBe("true");
+    const statuses = target.querySelectorAll("[skullet-status]");
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0]!.textContent).toBe("Loading profile");
+    expect(statuses[0]!.closest("[aria-hidden]")).toBeNull();
+    expect(bare.querySelector("[skullet-status]")).toBeNull();
+    expect(target.getBoundingClientRect().height).toBe(
+      bare.getBoundingClientRect().height,
+    );
+    unmount(unlabelled);
+
+    (app as { set: (name: string) => void }).set("Ada Lovelace");
+    flushSync();
+    expect(reveal.hasAttribute("aria-busy")).toBe(false);
+    await settle();
+    expect(target.querySelector("[skullet-status]")).toBeNull();
   });
 });
 
