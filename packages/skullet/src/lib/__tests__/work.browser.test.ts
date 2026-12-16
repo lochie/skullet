@@ -107,3 +107,48 @@ it("measures again once a font it's the first to use has loaded, with no change 
   style.remove();
   expect(widths(root)[0]).not.toBe(before);
 });
+
+const IMAGE = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>`)}`;
+
+it("measures again for an image only if it changed size as it loaded", async () => {
+  await document.fonts.ready;
+  const { root, measures } = skeleton(
+    `<img width="40" height="40"><img style="display: block"><p>Text</p>`,
+  );
+  await frames();
+  const [sized, unsized] = root.querySelectorAll("img");
+  sized!.src = IMAGE;
+  await sized!.decode();
+  await frames();
+  const before = measures.mock.calls.length;
+  sized!.dispatchEvent(new Event("load"));
+  await frames();
+  expect(measures).toHaveBeenCalledTimes(before);
+
+  unsized!.src = IMAGE;
+  await unsized!.decode();
+  await frames();
+  expect(measures.mock.calls.length).toBeGreaterThan(before);
+  expect(widths(root).filter((width) => width === 40)).toHaveLength(2);
+});
+
+it("measures again for a window resize only if something moved", async () => {
+  await document.fonts.ready;
+  const { root, measures } = skeleton(
+    `<p style="margin: 0; position: relative">Text</p>`,
+    "height: 100px",
+  );
+  await frames();
+  dispatchEvent(new Event("resize"));
+  await frames();
+  expect(measures).toHaveBeenCalledTimes(1);
+
+  // Its box stays, what's in it moves: as a height media query might
+  const rule = document.head.appendChild(document.createElement("style"));
+  rule.textContent = `[skullet-ghost] p { top: 20px }`;
+  dispatchEvent(new Event("resize"));
+  await frames();
+  rule.remove();
+  expect(measures).toHaveBeenCalledTimes(2);
+  expect(bonesIn(root)).toHaveLength(1);
+});

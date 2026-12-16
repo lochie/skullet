@@ -440,6 +440,19 @@ function toBars(lines: Line[]): SkeletonRect[] {
   });
 }
 
+/** Marks what's drawn as one block in `root`, its own paint to hide. */
+export function markCovered(root: Element, covered: Set<Element>) {
+  // Only touched when they change, so a MutationObserver watching `root` settles
+  for (const element of root.querySelectorAll(`[${ATTR_COVERED}]`)) {
+    if (!covered.has(element)) element.removeAttribute(ATTR_COVERED);
+  }
+  for (const element of covered) {
+    if (!element.hasAttribute(ATTR_COVERED)) {
+      element.setAttribute(ATTR_COVERED, "");
+    }
+  }
+}
+
 /** Measures what `root` holds into rects relative to `layer`; without `mark`, `root` is left untouched. */
 export function measureSkeleton(
   root: HTMLElement,
@@ -449,7 +462,7 @@ export function measureSkeleton(
     onCovered,
   }: {
     mark?: boolean;
-    /** What's drawn as one block, its own paint to hide — for a caller that can't mark it. */
+    /** What's drawn as one block, its own paint to hide — for a caller that marks it later, or can't. */
     onCovered?: (covered: Set<Element>) => void;
   } = {},
 ): SkeletonRect[] {
@@ -556,17 +569,7 @@ export function measureSkeleton(
   visit(root, null);
   onCovered?.(covered);
 
-  if (!mark) return [...blocks, ...toBars(lines)];
-
-  // Only touched when they change, so a MutationObserver watching `root` settles
-  for (const element of root.querySelectorAll(`[${ATTR_COVERED}]`)) {
-    if (!covered.has(element)) element.removeAttribute(ATTR_COVERED);
-  }
-  for (const element of covered) {
-    if (!element.hasAttribute(ATTR_COVERED)) {
-      element.setAttribute(ATTR_COVERED, "");
-    }
-  }
+  if (mark) markCovered(root, covered);
 
   return [...blocks, ...toBars(lines)];
 }

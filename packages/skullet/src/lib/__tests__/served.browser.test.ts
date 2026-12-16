@@ -63,6 +63,36 @@ it("hides a painted chip's own colour from the first paint, without touching its
 
   new Ghost(root);
   expect(chip.hasAttribute("skullet-covered")).toBe(true);
+  await Promise.resolve();
+  expect(document.adoptedStyleSheets).toHaveLength(sheets);
+});
+
+it("covers every server-rendered skeleton with one sheet, and each until Ghost takes it over", async () => {
+  const { addStyles, Ghost, INLINE_SCRIPT } = await import("..");
+  addStyles();
+  const sheets = document.adoptedStyleSheets.length;
+  const roots = [1, 2, 3].map(() => {
+    const host = document.body.appendChild(document.createElement("div"));
+    host.innerHTML = `<div skullet-loading><div skullet-ghost><div style="background: teal"><span>On</span></div></div><div skullet-layer></div></div>`;
+    // The whole script each time, as without a provider
+    const script = document.createElement("script");
+    script.textContent = INLINE_SCRIPT;
+    host.append(script);
+    return host.firstElementChild as HTMLElement;
+  });
+  const chips = roots.map((root) => root.querySelector("[style]")!);
+  const hidden = () =>
+    chips.map((chip) => getComputedStyle(chip).visibility === "hidden");
+  await vi.waitFor(() => expect(hidden()).toEqual([true, true, true]));
+  expect(document.adoptedStyleSheets).toHaveLength(sheets + 1);
+
+  const ghost = new Ghost(roots[0]!);
+  await Promise.resolve();
+  expect(hidden()).toEqual([true, true, true]);
+  expect(document.adoptedStyleSheets).toHaveLength(sheets + 1);
+  ghost.destroy();
+  for (const root of roots) new Ghost(root).destroy();
+  await Promise.resolve();
   expect(document.adoptedStyleSheets).toHaveLength(sheets);
 });
 

@@ -249,8 +249,9 @@ export function verifyRecall(
 
   const loading = reveal.load();
   const failures = compare(sizeOf(loading), content);
-  if (!bonesIn(loading).length) failures.push("no bones drawn");
+  // Draws what's still waiting on its microtask
   reveal.destroy();
+  if (!bonesIn(loading).length) failures.push("no bones drawn");
   t.forgetShapes();
   return result(failures, `${content.height}px either side`);
 }

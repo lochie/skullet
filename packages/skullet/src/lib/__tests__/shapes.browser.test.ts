@@ -61,11 +61,12 @@ describe("remember: false", () => {
     expect(recallStored("inbox")).not.toBeNull();
   });
 
-  it("draws from no remembered shape", () => {
+  it("draws from no remembered shape", async () => {
     rememberShape("profile", mount(`<p>Earlier</p>`));
     const root = mount("");
     const reveal = new Reveal(root, { id: "profile", remember: false });
     reveal.load(html(`<p>Mine</p><p>Mine</p>`));
+    await Promise.resolve();
     expect(bonesIn(root)).toHaveLength(2);
     reveal.destroy();
   });

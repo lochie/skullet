@@ -1,6 +1,6 @@
 import { ATTR_LAYER, ATTR_GHOST, BOOT, GHOSTED, UNCOVER } from "./constants";
 import { measureSkeleton } from "./measure";
-import { drawSkeleton } from "./shimmer";
+import { type Draw, drawTogether, prepareSkeleton, shadow } from "./shimmer";
 
 /*
  * Inlined after a server-rendered skeleton (see build-inline.mjs). It measures in its
@@ -18,55 +18,105 @@ const pathOf = (element: Element): string =>
 
 type Root = HTMLElement & { [GHOSTED]?: boolean; [UNCOVER]?: () => void };
 
+// Each served skeleton's draw, until Ghost takes over
+const served = new WeakMap<Element, Draw>();
+
+// One sheet for the page, as Safari takes seconds to drop a hundred of them
+const sheet =
+  typeof CSSStyleSheet === "function" &&
+  "replaceSync" in CSSStyleSheet.prototype
+    ? new CSSStyleSheet()
+    : null;
+const covers = new Map<Element, string[]>(); // By skeleton, until Ghost marks its own
+let uncovering = false;
+
+function writeCovers() {
+  if (!sheet) return;
+  const paths = [...covers.values()].flat();
+  const adopted = document.adoptedStyleSheets.includes(sheet);
+  if (!paths.length && !adopted) return;
+  sheet.replaceSync(
+    paths.length
+      ? `${paths.join(", ")} { visibility: hidden !important; }`
+      : "",
+  );
+  if (paths.length && adopted) return;
+  document.adoptedStyleSheets = paths.length
+    ? [...document.adoptedStyleSheets, sheet]
+    : document.adoptedStyleSheets.filter((each) => each !== sheet);
+}
+
+function draw(roots: Element[]) {
+  drawTogether([
+    ...roots.flatMap((root) => served.get(root) ?? []),
+    () => () => {
+      writeCovers();
+      return [];
+    },
+  ]);
+  // Asked only now: laying out is what starts a font loading, and `ready` may have resolved before
+  if (document.fonts?.status === "loading") {
+    document.fonts.ready.then(() => draw(roots));
+  }
+}
+
+// Measures in the first callback, after layout and before paint, every skeleton in that frame at once
+const observer = new ResizeObserver((entries) =>
+  draw(entries.map(({ target }) => target)),
+);
+
 function boot(script: Element | null) {
   const root = script?.previousElementSibling as Root | null | undefined;
   const ghost = root?.querySelector<HTMLElement>(`:scope > [${ATTR_GHOST}]`);
   const layer = root?.querySelector<HTMLElement>(`:scope > [${ATTR_LAYER}]`);
   if (!root || !ghost || !layer) return;
 
-  const sheet =
-    typeof CSSStyleSheet === "function" &&
-    "replaceSync" in CSSStyleSheet.prototype
-      ? new CSSStyleSheet()
-      : null;
-  if (sheet) {
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-    root[UNCOVER] = () => {
-      document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
-        (adopted) => adopted !== sheet,
-      );
-    };
-  }
-  const cover = (covered: Set<Element>) =>
-    sheet?.replaceSync(
-      covered.size
-        ? `${[...covered].map(pathOf).join(", ")} { visibility: hidden !important; }`
-        : "",
-    );
-
-  const draw = () => {
+  root[UNCOVER] = () => {
+    if (!covers.delete(root) || uncovering) return;
+    uncovering = true;
+    queueMicrotask(() => {
+      uncovering = false;
+      writeCovers();
+    });
+  };
+  shadow(layer);
+  served.set(root, () => {
     if (!layer.isConnected || root[GHOSTED]) {
+      served.delete(root);
+      observer.unobserve(root);
       // Ghost drops the cover when it takes over; a skeleton gone before then has nothing else to drop it
-      root[UNCOVER]?.();
-      return observer.disconnect();
+      covers.delete(root);
+      return () => [];
     }
     // Streamed HTML is parsed into a hidden container first; a hidden skeleton can also leave with no callback
-    if (!ghost.getClientRects().length) return cover(new Set());
-    drawSkeleton(
-      layer,
-      measureSkeleton(ghost, layer, { mark: false, onCovered: cover }),
-    );
-    // Asked only now: laying out is what starts a font loading, and `ready` may have resolved before
-    if (document.fonts?.status === "loading") document.fonts.ready.then(draw);
-  };
-  // Measures in the first callback, after layout and before paint, then until Ghost takes over
-  const observer = new ResizeObserver(draw);
+    if (!ghost.getClientRects().length) {
+      covers.delete(root);
+      return () => [];
+    }
+    let covered: string[] = [];
+    const rects = measureSkeleton(ghost, layer, {
+      mark: false,
+      onCovered: (found) => (covered = [...found].map(pathOf)),
+    });
+    const write = prepareSkeleton(layer, rects);
+    return () => {
+      const starts = write();
+      // Only under bones that were drawn
+      covers.set(root, covered);
+      return starts;
+    };
+  });
   observer.observe(root);
 }
 
 const host = self as unknown as Record<symbol, unknown>;
 const key = Symbol.for(BOOT);
-const queued = host[key];
-host[key] = boot;
-if (Array.isArray(queued)) queued.forEach(boot);
-boot(document.currentScript);
+const before = host[key];
+if (typeof before === "function") {
+  // Sent with every skeleton where there's no provider: the first draws them all
+  before(document.currentScript);
+} else {
+  host[key] = boot;
+  if (Array.isArray(before)) before.forEach(boot);
+  boot(document.currentScript);
+}

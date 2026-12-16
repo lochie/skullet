@@ -145,6 +145,7 @@ describe("Vue KeepAlive", () => {
         ),
     );
     const { container, toggle } = mountKept(View);
+    await Promise.resolve();
     expect(bonesIn(container).length).toBeGreaterThan(0);
 
     await toggle(false);
@@ -160,6 +161,7 @@ describe("Vue KeepAlive", () => {
     await toggle(true);
     reveal.load();
     expect(reveal.getAttribute("aria-busy")).toBe("true");
+    await Promise.resolve();
     expect(bonesIn(container).length).toBeGreaterThan(0);
   });
 });

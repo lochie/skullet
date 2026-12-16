@@ -65,6 +65,7 @@ describe("looping animations", () => {
       root.style.setProperty("--skullet-animation", animation);
       const reveal = new Reveal(root);
       reveal.load(html(LINES));
+      await Promise.resolve();
       expect(running().length).toBeGreaterThan(0);
 
       reveal.destroy();
@@ -80,6 +81,7 @@ describe("looping animations", () => {
       root.style.setProperty("--skullet-animation", animation);
       const reveal = new Reveal(root);
       reveal.load(html(ICON));
+      await Promise.resolve();
       expect(bonesIn(root)[0]!.querySelector("mask")).not.toBeNull();
       expect(running()).toHaveLength(1);
 
@@ -89,9 +91,10 @@ describe("looping animations", () => {
     },
   );
 
-  it.each([1, 40])("run one loop for a skeleton of %i lines", (lines) => {
+  it.each([1, 40])("run one loop for a skeleton of %i lines", async (lines) => {
     const reveal = new Reveal(stage());
     reveal.load(html("<p>Line</p>".repeat(lines)));
+    await Promise.resolve();
     expect(running()).toHaveLength(1);
     reveal.destroy();
   });
@@ -134,6 +137,7 @@ describe("looping animations", () => {
     root.style.setProperty("--skullet-animation", "pulse");
     const reveal = new Reveal(root);
     reveal.load(html(LINES));
+    await Promise.resolve();
     const before = bonesIn(root).length;
 
     root.querySelector("[skullet-ghost] p:last-child")!.remove();
@@ -149,6 +153,7 @@ describe("looping animations", () => {
     const root = stage();
     const reveal = new Reveal(root, { reveal: "together" });
     reveal.load(html(LINES));
+    await Promise.resolve();
     const bones = running().length;
 
     reveal.show(html(LINES));

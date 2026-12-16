@@ -30,12 +30,13 @@ afterEach(() => {
 });
 
 describe("Reveal", () => {
-  it("draws a generic skeleton when it has nothing to go on, and says so", () => {
+  it("draws a generic skeleton when it has nothing to go on, and says so", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const root = stage();
     const reveal = new Reveal(root, { id: "unknown" });
 
     reveal.load();
+    await Promise.resolve();
     expect(bones(root)).toHaveLength(3);
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining("Nothing to draw a skeleton from"),
@@ -75,6 +76,7 @@ describe("Reveal", () => {
     const text = `<span style="white-space: normal">Lochie Axon</span>`;
     const skeleton = reveal.load(html(text));
     const width = skeleton.getBoundingClientRect().width;
+    await Promise.resolve();
     const before = bones(holder).map((bone) => bone.getAttribute("style"));
 
     reveal.show(html(text));
@@ -326,6 +328,7 @@ describe("Reveal", () => {
     await new Promise((resolve) => setTimeout(resolve, 120));
     const second = new Reveal(root.appendChild(document.createElement("div")));
     second.load(html(`<p>Second</p>`));
+    await Promise.resolve();
 
     const animations = [...root.querySelectorAll("[skullet-layer]")].map(
       (layer) => lightsOf(layer)[0]!.firstElementChild!.getAnimations()[0]!,
@@ -384,11 +387,12 @@ describe("Reveal", () => {
     },
   );
 
-  it("holds still under reduced motion", () => {
+  it("holds still under reduced motion", async () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     const root = stage();
     const reveal = new Reveal(root);
     reveal.load(html(`<p>Still</p>`));
+    await Promise.resolve();
 
     expect(bones(root)[0]!.getAnimations()).toHaveLength(0);
     expect(lightsOf(root.querySelector("[skullet-layer]")!)).toHaveLength(0);

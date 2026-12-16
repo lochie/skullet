@@ -15,9 +15,15 @@ import {
 import { reportLoading } from "./debug";
 import { noteSkeleton } from "./plan";
 import { isDev, warnOnce } from "./dev";
-import { changesSkeleton, measureSkeleton } from "./measure";
+import { changesSkeleton, markCovered, measureSkeleton } from "./measure";
 import { flushShapes, forgetShape, recallShape, recallStored } from "./shapes";
-import { drawSkeleton, shimmer } from "./shimmer";
+import {
+  attempt,
+  drawTogether,
+  prepareSkeleton,
+  shadow,
+  shimmer,
+} from "./shimmer";
 import { autoKey, restore } from "./snapshot";
 import { fillStored } from "./stored";
 import { addStyles, removeStyles } from "./styles";
@@ -32,7 +38,7 @@ export type GhostOptions = {
   refetch?: boolean;
   /** `false` draws from no remembered shape. */
   remember?: boolean;
-  /** Measures once the effects it mounts with have run, where a sample may size itself. */
+  /** Measures in a microtask, with every skeleton mounting beside it and after their effects, where a sample may size itself. */
   settle?: boolean;
 };
 
@@ -103,6 +109,17 @@ function checkColorScheme(root: HTMLElement) {
   }
 }
 
+type State = { drawn: string; boxes: number[] };
+
+const same = (a: State, b: State) =>
+  a.drawn === b.drawn &&
+  a.boxes.length === b.boxes.length &&
+  a.boxes.every((side, i) => Math.abs(side - b.boxes[i]!) < 0.01);
+
+const opening = new Set<Ghost>();
+let waiting = 0; // Microtasks to come: the last opens them all, once everything mounting has run
+const checking = new Set<Ghost>();
+
 export class Ghost {
   private ghost: HTMLElement;
   private snapshot: HTMLElement;
@@ -110,10 +127,8 @@ export class Ghost {
   private source: Source | null = null;
   private hadContent = false;
   private stored = false; // Drawn from an earlier visit, its text only widths to fill
-  private frame = 0;
   private stale = false;
-  private measured = "";
-  private begun = false;
+  private measured: State = { drawn: "", boxes: [] };
   private mutations: MutationObserver | null = null;
   private resize: ResizeObserver | null = null;
   private theme: Element | null = null;
@@ -131,6 +146,7 @@ export class Ghost {
     this.ghost = child(root, ATTR_GHOST);
     this.snapshot = child(root, ATTR_SNAPSHOT);
     this.layer = child(root, ATTR_LAYER);
+    shadow(this.layer);
 
     this.hadContent = hasContent(this.ghost);
     if (isDev) checkColorScheme(root);
@@ -150,15 +166,42 @@ export class Ghost {
     }
     this.choose();
     // A microtask is still before paint
-    if (options.settle) queueMicrotask(this.begin);
-    else this.begin();
+    if (!options.settle) {
+      Ghost.open([this]);
+      return;
+    }
+    opening.add(this);
+    waiting++;
+    queueMicrotask(() => {
+      if (--waiting) return;
+      const ghosts = [...opening];
+      opening.clear();
+      Ghost.open(ghosts);
+    });
   }
 
-  private begin = () => {
-    if (this.begun) return;
-    this.begun = true;
+  private static open(ghosts: Ghost[]) {
+    Ghost.update(ghosts);
+    for (const ghost of ghosts) attempt(() => ghost.watch());
+  }
+
+  private static update(ghosts: Ghost[]) {
+    for (const ghost of ghosts) attempt(() => ghost.rechoose());
+    drawTogether(ghosts.map((ghost) => () => ghost.measure()));
+    // Their own marks, which change nothing they measured
+    for (const ghost of ghosts) ghost.mutations?.takeRecords();
+  }
+
+  private static recheck = () => {
+    const ghosts = [...checking].filter((ghost) =>
+      attempt(() => ghost.stale || !same(ghost.state(), ghost.measured)),
+    );
+    checking.clear();
+    Ghost.update(ghosts);
+  };
+
+  private watch() {
     const { root } = this;
-    this.update();
     // Covered paint is marked now; the inline script's stand-in sheet can go
     (root as HTMLElement & { [UNCOVER]?: () => void })[UNCOVER]?.();
 
@@ -181,8 +224,8 @@ export class Ghost {
           });
     this.resize?.observe(root);
     this.theme = watchTheme(this.layer.shadowRoot!, this.check);
-    root.addEventListener("load", this.schedule, true);
-    addEventListener("resize", this.schedule);
+    root.addEventListener("load", this.loaded, true);
+    addEventListener("resize", this.check);
     // Resolved already unless measuring found one to load, and Safari fires no `loadingdone`
     if (document.fonts?.status === "loading") {
       document.fonts.ready.then(() => {
@@ -192,7 +235,7 @@ export class Ghost {
     }
     // Whatever mounted it may have resized it since, before it's first painted
     this.check();
-  };
+  }
 
   // Words are counted out in the font on hand; as it changes they're recounted before paint, so nothing moves
   private refill() {
@@ -205,38 +248,50 @@ export class Ghost {
     this.check();
   };
 
+  // An image can only change the boxes; a stylesheet, anything
+  private loaded = ({ target }: Event) => {
+    if ((target as Element).localName === "img") this.check();
+    else this.schedule();
+  };
+
   // An observer's first report is of the box already measured, so it only looks for a difference
   private check = () => {
     // Leaving: re-measuring a pane pinned at its last size would redraw what's fading out
     if (this.root.closest(`[${ATTR_EXITING}]`)) return;
-    cancelAnimationFrame(this.frame);
-    this.frame = requestAnimationFrame(() => {
-      if (!this.stale && this.state() === this.measured) return;
-      this.update();
-    });
+    if (!checking.size) requestAnimationFrame(Ghost.recheck);
+    checking.add(this);
   };
 
-  private update() {
+  private rechoose() {
     const has = hasContent(this.ghost);
     if (has !== this.hadContent) {
       this.hadContent = has;
       this.choose();
     }
-    this.measure();
-    // Its own marks, which change nothing it measured
-    this.mutations?.takeRecords();
   }
 
-  private state() {
+  private get active() {
+    return this.source === "ghost" ? this.ghost : this.snapshot;
+  }
+
+  // What the bones were drawn from, far cheaper to read than measuring again
+  private state(): State {
     const { left, top, width, height } = this.root.getBoundingClientRect();
     const style = getComputedStyle(this.root);
-    return [
-      left,
-      top,
-      width,
-      height,
-      ...INHERITED.map((name) => style.getPropertyValue(name)),
-    ].join("|");
+    // On the page, so scrolling changes nothing
+    const boxes = [left + scrollX, top + scrollY, width, height];
+    for (const element of this.active.querySelectorAll(":not(svg *)")) {
+      const box = element.getBoundingClientRect();
+      boxes.push(box.left - left, box.top - top, box.width, box.height);
+    }
+    return {
+      drawn: [
+        document.documentElement.clientWidth,
+        devicePixelRatio,
+        ...INHERITED.map((name) => style.getPropertyValue(name)),
+      ].join("|"),
+      boxes,
+    };
   }
 
   private choose() {
@@ -298,11 +353,17 @@ export class Ghost {
     );
   }
 
+  // Only reads; what it returns draws
   private measure() {
-    const active = this.source === "ghost" ? this.ghost : this.snapshot;
+    const { active } = this;
     this.stale = false;
     this.measured = this.state();
-    drawSkeleton(this.layer, measureSkeleton(active, this.layer));
+    let covered = new Set<Element>();
+    const rects = measureSkeleton(active, this.layer, {
+      mark: false,
+      onCovered: (found) => (covered = found),
+    });
+    const draw = prepareSkeleton(this.layer, rects);
 
     const reveal = this.root.closest(`[${ATTR_REVEAL}]`);
     if (reveal) {
@@ -316,18 +377,22 @@ export class Ghost {
         ),
       });
     }
+    return () => {
+      markCovered(active, covered);
+      return draw();
+    };
   }
 
   // Bones keep shimmering until they are removed, so a skeleton fading out stays alive
   destroy() {
     // Gone before it was measured: its bones still fade out
-    this.begin();
-    cancelAnimationFrame(this.frame);
+    if (opening.delete(this)) Ghost.open([this]);
+    checking.delete(this);
     this.mutations?.disconnect();
     this.resize?.disconnect();
     this.theme?.remove();
-    this.root.removeEventListener("load", this.schedule, true);
-    removeEventListener("resize", this.schedule);
+    this.root.removeEventListener("load", this.loaded, true);
+    removeEventListener("resize", this.check);
     removeStyles();
   }
 }

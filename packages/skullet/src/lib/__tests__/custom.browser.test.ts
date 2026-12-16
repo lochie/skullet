@@ -91,8 +91,8 @@ describe("a reveal of your own", () => {
           remember: false,
         });
         reveal.load(html(markup));
-        const bones = bonesIn(root);
         await wait(200);
+        const bones = bonesIn(root);
 
         let started = false;
         let reads = 0;

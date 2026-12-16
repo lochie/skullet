@@ -171,7 +171,7 @@ describe("what a stored shape holds", () => {
     ["a custom element", "zqcustom", `<x-user name="zqcustom">x</x-user>`],
   ];
 
-  it("isn't any of a drawing", () => {
+  it("isn't any of a drawing", async () => {
     visit(
       `<a id="zq1" href="#zq2"><svg viewBox="0 0 48 24" width="48" height="24" id="zq3" aria-label="zq4" aria-labelledby="zq5" data-icon="zq6" class="zq7" style="fill: red; d: path('M9 9h3'); --zq8: 1">
         <title id="zq9">zqtitle</title><desc>zqdesc</desc><defs><symbol id="zq10" viewBox="0 0 7 7"><path d="M7 7h9z"/></symbol></defs>
@@ -187,6 +187,7 @@ describe("what a stored shape holds", () => {
     expect(icon.childNodes).toHaveLength(0);
     expect(icon.getBoundingClientRect().width).toBe(48);
     expect(icon.getBoundingClientRect().height).toBe(24);
+    await Promise.resolve();
     const [bone] = bonesIn(root);
     expect(bone!.getBoundingClientRect().width).toBeCloseTo(48, 0);
     expect(bone!.getBoundingClientRect().height).toBeCloseTo(24, 0);
@@ -621,6 +622,7 @@ describe("a stored shape at another width", () => {
     const real = comeBack().pane.offsetHeight;
     style.textContent = `p { margin: 0; font: 16px/24px serif }`;
     const { pane } = comeBack();
+    await Promise.resolve();
     const heights: number[] = [];
     const watch = new ResizeObserver(() => heights.push(pane.offsetHeight));
     watch.observe(pane);

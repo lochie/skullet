@@ -51,7 +51,7 @@ export class Reveal {
     }
     this.element.setAttribute("aria-busy", "true");
     const { id, remember } = this.options;
-    this.ghost = new Ghost(loading, { id, remember });
+    this.ghost = new Ghost(loading, { id, remember, settle: true });
     return pane;
   }
 

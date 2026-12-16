@@ -23,6 +23,7 @@ describe("<skullet-reveal>", () => {
     const reveal = element(`<p>Hello there, a line of text</p>`, true);
     const revealed = vi.fn();
     reveal.addEventListener("reveal", revealed);
+    await Promise.resolve();
     expect(bonesIn(reveal).length).toBeGreaterThan(0);
     expect(reveal.getAttribute("aria-busy")).toBe("true");
 
@@ -54,6 +55,7 @@ describe("<skullet-reveal>", () => {
     expect(reveal.querySelectorAll("[skullet-pane]")).toHaveLength(1);
 
     reveal.load();
+    await Promise.resolve();
     expect(bonesIn(reveal).length).toBeGreaterThan(0);
     expect(reveal.getAttribute("aria-busy")).toBe("true");
     reveal.show(`<p>You are a bold one</p>`);
@@ -68,6 +70,7 @@ describe("<skullet-reveal>", () => {
     reveal.remove();
     await settle();
     document.body.append(reveal);
+    await Promise.resolve();
     expect(bonesIn(reveal).length).toBeGreaterThan(0);
     expect(reveal.getAttribute("aria-busy")).toBe("true");
     expect(reveal.querySelectorAll("[skullet-pane]")).toHaveLength(1);
@@ -83,13 +86,14 @@ describe("<skullet-reveal>", () => {
     expect(reveal.textContent).toContain("General Kenobi");
   });
 
-  it("keeps its sample when load() is called before it's on the page", () => {
+  it("keeps its sample when load() is called before it's on the page", async () => {
     const reveal = document.createElement("skullet-reveal");
     reveal.style.width = "300px";
     reveal.innerHTML = `<p>Hello there, a line of text</p>`;
     reveal.load();
     document.body.append(reveal);
     expect(reveal.textContent).toContain("Hello there");
+    await Promise.resolve();
     expect(bonesIn(reveal).length).toBeGreaterThan(0);
   });
 

@@ -127,7 +127,7 @@ function stop(element: Element, animations: Animation[]) {
   loops.delete(element);
 }
 
-function pulse(element: HTMLElement, duration: number) {
+const pulse = (element: HTMLElement, duration: number) => () =>
   loop(
     element,
     [
@@ -137,7 +137,6 @@ function pulse(element: HTMLElement, duration: number) {
     ],
     duration,
   );
-}
 
 // On the page, not in the viewport: drawn at any scroll, every bone agrees on where the highlight is
 const boxOf = (element: Element): Span => {
@@ -191,9 +190,32 @@ function stream(box: Span, area: Span, motion: Motion) {
 }
 
 type Start = () => void;
+/** Reads the page and returns its writes, which return the animations to start once every write is in. */
+export type Draw = () => () => Start[];
 
-// Reads what `element`'s shimmer needs; returns its writes, which return its start, so a batch does each for all in turn
-function prepare(element: HTMLElement): () => Start | void {
+/** Runs one of a batch: its error is reported as an uncaught one would be, and the rest carry on. */
+export function attempt<T>(run: () => T): T | undefined {
+  try {
+    return run();
+  } catch (error) {
+    if (typeof reportError === "function") reportError(error);
+    else {
+      setTimeout(() => {
+        throw error;
+      });
+    }
+  }
+}
+
+/** Reads for every one, then writes for every one: a read after a write lays the page out again. */
+export function drawTogether(draws: Draw[]) {
+  const writes = draws.map(attempt);
+  const starts = writes.flatMap((write) => (write && attempt(write)) ?? []);
+  // Animating an element with no style yet works out the whole page's
+  starts.forEach(attempt);
+}
+
+function prepare(element: HTMLElement): () => Start[] {
   const motion = motionOf(element);
   const box = boxOf(element);
   const area = areaOf(box, pageWidth(), motion);
@@ -214,9 +236,8 @@ function prepare(element: HTMLElement): () => Start | void {
       if (animation !== motion.animation || duration !== motion.duration)
         shimmer(element);
     });
-    if (still) return;
-    if (motion.animation === "pulse")
-      return () => pulse(element, motion.duration);
+    if (still) return [];
+    if (motion.animation === "pulse") return [pulse(element, motion.duration)];
 
     const { css, start } = stream(box, area, motion);
     const clip = document.createElement("div");
@@ -229,7 +250,7 @@ function prepare(element: HTMLElement): () => Start | void {
     slot.after(clip);
     if (unplaced) element.style.position = "relative";
     if (open) element.style.isolation = "isolate";
-    return () => start(light);
+    return [() => start(light)];
   };
 }
 
@@ -242,10 +263,9 @@ export function shimmer(element: HTMLElement) {
 }
 
 function flush() {
-  const writes = [...queued].filter((element) => element.isConnected);
+  const elements = [...queued].filter((element) => element.isConnected);
   queued.clear();
-  // Started after every write: animating an element with no style yet works out the whole page's
-  for (const start of writes.map(prepare).map((write) => write())) start?.();
+  drawTogether(elements.map((element) => () => prepare(element)));
 }
 
 let shapes = 0;
@@ -257,7 +277,7 @@ function shimmerShape(
   box: Span,
   area: Span,
   motion: Motion,
-) {
+): Start | undefined {
   const id = `skullet-shape-${++shapes}`;
   const { width, height } = box;
   const size = { width, height };
@@ -293,13 +313,13 @@ function shimmerShape(
     element.append(lit);
     const centre = along + width / 2 + (height / 2) * SLANT_TAN;
     // Offset here, not by iterationStart: Safari ignores that when fading, and lights every icon at once
-    loop(
-      lit,
-      passing(band),
-      ACROSS * pace,
-      (centre % ACROSS) * pace - ACROSS * pace,
-    );
-    return;
+    return () =>
+      loop(
+        lit,
+        passing(band),
+        ACROSS * pace,
+        (centre % ACROSS) * pace - ACROSS * pace,
+      );
   }
 
   const gradient = svgNode("linearGradient", {
@@ -326,14 +346,15 @@ function shimmerShape(
   root.querySelector("g[mask]")!.append(light);
 
   const start = -(((along % ACROSS) + ACROSS) % ACROSS);
-  loop(
-    light,
-    [
-      { transform: `translateX(${start}px)` },
-      { transform: `translateX(${start + ACROSS}px)` },
-    ],
-    ACROSS * pace,
-  );
+  return () =>
+    loop(
+      light,
+      [
+        { transform: `translateX(${start}px)` },
+        { transform: `translateX(${start + ACROSS}px)` },
+      ],
+      ACROSS * pace,
+    );
 }
 
 /** ms per px of the band in `element`'s shimmer; null when it has no band. */
@@ -346,7 +367,7 @@ export function paceOf(element: Element): number | null {
 }
 
 // In a shadow root, so a framework hydrating `layer` never meets bones it didn't render
-const shadow = (layer: HTMLElement) =>
+export const shadow = (layer: HTMLElement) =>
   layer.shadowRoot ?? layer.attachShadow({ mode: "open" });
 
 const marked = (layer: Element, attribute: string): HTMLElement[] =>
@@ -367,6 +388,8 @@ function plainRadii(root: ShadowRoot, rects: SkeletonRect[]) {
   for (const { radius } of rects) {
     if (plain.has(radius) || /^[\d.\s/%px]*$/.test(radius)) continue;
     if (!probe) root.append((probe = document.createElement("div")));
+    // Unrendered, so it resolves without laying the page out again
+    probe.style.display = "none";
     probe.style.borderRadius = radius;
     plain.set(radius, getComputedStyle(probe).borderRadius);
   }
@@ -429,7 +452,7 @@ function light(
   group: Span,
   area: Span,
   motion: Motion,
-) {
+): Start | undefined {
   const edges = rects.map(({ x, y, width, height, radius }) => ({
     left: snap(group.left + x),
     top: snap(group.top + y),
@@ -478,15 +501,21 @@ function light(
   sheet.dataset.motion = key;
   stop(moving, running);
   moving.style.cssText = css;
-  start(moving);
+  return () => start(moving);
 }
 
 /** Draws `rects` into `layer`, reusing the elements already there. */
-export function drawSkeleton(layer: HTMLElement, rects: SkeletonRect[]) {
+export const drawSkeleton = (layer: HTMLElement, rects: SkeletonRect[]) =>
+  drawTogether([() => prepareSkeleton(layer, rects)]);
+
+/** `drawSkeleton` in two, for `drawTogether`: reads, and returns its writes. */
+export function prepareSkeleton(
+  layer: HTMLElement,
+  rects: SkeletonRect[],
+): () => Start[] {
   const root = shadow(layer);
   const bones = rectsOf(layer);
   const [sheet] = lightsOf(layer);
-  // Everything is read before the first write: a read between bones lays the page out again for each
   const group = boxOf(layer);
   const page = pageWidth();
   const motion = motionOf(layer);
@@ -500,53 +529,58 @@ export function drawSkeleton(layer: HTMLElement, rects: SkeletonRect[]) {
   const lit = sheet ? animationsOf(sheet.firstElementChild!) : [];
   const radiusOf = plainRadii(root, rects);
 
-  rects.forEach((part, index) => {
-    let element = bones[index];
-    if (!element) {
-      element = document.createElement("div");
-      element.setAttribute(ATTR_RECT, "");
-      // Inline: no page stylesheet reaches into the shadow root
-      element.style.cssText = `position:absolute;display:block;pointer-events:none`;
-      root.insertBefore(element, sheet ?? null);
-    }
+  return () => {
+    const starts: (Start | undefined)[] = [];
+    rects.forEach((part, index) => {
+      let element = bones[index];
+      if (!element) {
+        element = document.createElement("div");
+        element.setAttribute(ATTR_RECT, "");
+        // Inline: no page stylesheet reaches into the shadow root
+        element.style.cssText = `position:absolute;display:block;pointer-events:none`;
+        root.insertBefore(element, sheet ?? null);
+      }
 
-    Object.assign(element.style, {
-      left: `${part.x}px`,
-      top: `${part.y}px`,
-      width: `${part.width}px`,
-      height: `${part.height}px`,
-      borderRadius: part.radius,
+      Object.assign(element.style, {
+        left: `${part.x}px`,
+        top: `${part.y}px`,
+        width: `${part.width}px`,
+        height: `${part.height}px`,
+        borderRadius: part.radius,
+      });
+
+      // Redrawn only when its shape changes, or for a shape's light its place, group, the page's width or the motion
+      const outline = outlines[index];
+      const key = outline
+        ? `${outline.outerHTML}|${Math.round(group.left + part.x)}|${Math.round(part.y)}|${Math.round(part.height)}|${Math.round(group.left)}|${group.top}|${Math.round(group.width)}|${Math.round(group.height)}|${page}|${motion.animation}|${motion.duration}`
+        : pulsing
+          ? `pulse|${motion.duration}`
+          : "still";
+      if (element.dataset.motion === key) return;
+      element.dataset.motion = key;
+      stop(element, running[index] ?? []);
+      element.style.backgroundColor = outline ? "transparent" : BASE;
+      element.style.overflow = outline ? "hidden" : "";
+      if (outline) {
+        const { width, height } = part;
+        const box = {
+          left: group.left + part.x,
+          top: group.top + part.y,
+          width,
+          height,
+        };
+        starts.push(shimmerShape(element, outline, box, area, motion));
+      } else {
+        element.replaceChildren();
+        if (pulsing) starts.push(pulse(element, motion.duration));
+      }
     });
+    for (const extra of bones.slice(rects.length)) extra.remove();
 
-    // Redrawn only when its shape changes, or for a shape's light its place, group, the page's width or the motion
-    const outline = outlines[index];
-    const key = outline
-      ? `${outline.outerHTML}|${Math.round(group.left + part.x)}|${Math.round(part.y)}|${Math.round(part.height)}|${Math.round(group.left)}|${group.top}|${Math.round(group.width)}|${Math.round(group.height)}|${page}|${motion.animation}|${motion.duration}`
-      : pulsing
-        ? `pulse|${motion.duration}`
-        : "still";
-    if (element.dataset.motion === key) return;
-    element.dataset.motion = key;
-    stop(element, running[index] ?? []);
-    element.style.backgroundColor = outline ? "transparent" : BASE;
-    element.style.overflow = outline ? "hidden" : "";
-    if (outline) {
-      const { width, height } = part;
-      const box = {
-        left: group.left + part.x,
-        top: group.top + part.y,
-        width,
-        height,
-      };
-      shimmerShape(element, outline, box, area, motion);
-    } else {
-      element.replaceChildren();
-      if (pulsing) pulse(element, motion.duration);
-    }
-  });
-  for (const extra of bones.slice(rects.length)) extra.remove();
-
-  const bars = rects.filter((_, index) => !outlines[index]);
-  if (still || pulsing || !bars.length) sheet?.remove();
-  else light(root, sheet, lit, bars, radiusOf, group, area, motion);
+    const bars = rects.filter((_, index) => !outlines[index]);
+    if (still || pulsing || !bars.length) sheet?.remove();
+    else
+      starts.push(light(root, sheet, lit, bars, radiusOf, group, area, motion));
+    return starts.filter((start) => start !== undefined);
+  };
 }
