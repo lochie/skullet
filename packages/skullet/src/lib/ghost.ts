@@ -47,6 +47,16 @@ const served = new WeakSet<Element>(
     : document.querySelectorAll(`[${ATTR_LOADING}]`),
 );
 
+// What an ancestor can change of a skeleton without resizing or mutating it
+const INHERITED = [
+  "font",
+  "--skullet-text-top",
+  "--skullet-text-bottom",
+  "--skullet-radius",
+  "--skullet-animation",
+  "--skullet-speed",
+];
+
 const loadingSizes = new WeakMap<
   Element,
   {
@@ -102,6 +112,8 @@ export class Ghost {
   private source: Source | null = null;
   private hadContent = false;
   private frame = 0;
+  private stale = false;
+  private measured = "";
   private mutations: MutationObserver;
   private resize: ResizeObserver | null;
 
@@ -153,26 +165,52 @@ export class Ghost {
     this.resize =
       typeof ResizeObserver === "undefined"
         ? null
-        : new ResizeObserver(this.schedule);
+        : new ResizeObserver(this.check);
     this.resize?.observe(root);
     root.addEventListener("load", this.schedule, true);
     addEventListener("resize", this.schedule);
-    document.fonts?.ready.then(this.schedule);
+    // Resolved already unless measuring found one to load, and Safari fires no `loadingdone`
+    if (document.fonts?.status === "loading") {
+      document.fonts.ready.then(this.schedule);
+    }
+    // Whatever mounted it may have resized it since, before it's first painted
+    this.check();
   }
 
   private schedule = () => {
+    this.stale = true;
+    this.check();
+  };
+
+  // An observer's first report is of the box already measured, so it only looks for a difference
+  private check = () => {
     // Leaving: re-measuring a pane pinned at its last size would redraw what's fading out
     if (this.root.closest(`[${ATTR_EXITING}]`)) return;
     cancelAnimationFrame(this.frame);
     this.frame = requestAnimationFrame(() => {
+      if (!this.stale && this.state() === this.measured) return;
       const has = hasContent(this.ghost);
       if (has !== this.hadContent) {
         this.hadContent = has;
         this.choose();
       }
       this.measure();
+      // Its own marks, which change nothing it measured
+      this.mutations.takeRecords();
     });
   };
+
+  private state() {
+    const { left, top, width, height } = this.root.getBoundingClientRect();
+    const style = getComputedStyle(this.root);
+    return [
+      left,
+      top,
+      width,
+      height,
+      ...INHERITED.map((name) => style.getPropertyValue(name)),
+    ].join("|");
+  }
 
   private choose() {
     let next: Source = "fallback";
@@ -230,6 +268,8 @@ export class Ghost {
 
   private measure() {
     const active = this.source === "ghost" ? this.ghost : this.snapshot;
+    this.stale = false;
+    this.measured = this.state();
     drawSkeleton(this.layer, measureSkeleton(active, this.layer));
 
     const reveal = this.root.closest(`[${ATTR_REVEAL}]`);
