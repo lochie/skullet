@@ -56,11 +56,12 @@ function boot(script: Element | null) {
       layer,
       measureSkeleton(ghost, layer, { mark: false, onCovered: cover }),
     );
+    // Asked only now: laying out is what starts a font loading, and `ready` may have resolved before
+    if (document.fonts?.status === "loading") document.fonts.ready.then(draw);
   };
   // Measures in the first callback, after layout and before paint, then until Ghost takes over
   const observer = new ResizeObserver(draw);
   observer.observe(root);
-  document.fonts?.ready.then(draw);
 }
 
 const host = self as unknown as Record<symbol, unknown>;

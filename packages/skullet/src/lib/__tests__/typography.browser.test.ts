@@ -2,10 +2,9 @@ import { bonesIn } from "@skullet/test-cases";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Ghost, INLINE_SCRIPT, SKULLET_CSS } from "..";
 
-const FONT = new URL(
-  "../../../../../site/src/fonts/OpenRunde-Bold.woff2",
-  import.meta.url,
-).href;
+// A URL of its own each time: Firefox draws with a font any test has loaded at once
+const lateFont = () =>
+  `${new URL("../../../../../site/src/fonts/OpenRunde-Bold.woff2", import.meta.url).href}?${crypto.randomUUID()}`;
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -68,8 +67,8 @@ describe("typography rules", () => {
     expect(rect.top).toBeCloseTo(type.baseline - type.ascender, 0);
   });
 
-  const FACE = `<style>@font-face { font-family: Late; src: url("${FONT}") }</style>`;
-  const LATE = `${FACE}<div skullet-loading style="position: relative; font: 40px/2 Late, monospace"><div skullet-ghost><span>Typography</span></div><div skullet-layer></div></div>`;
+  const late = () =>
+    `<style>@font-face { font-family: Late; src: url("${lateFont()}") }</style><div skullet-loading style="position: relative; font: 40px/2 Late, monospace"><div skullet-ghost><span>Typography</span></div><div skullet-layer></div></div>`;
 
   // Between the lines of the font that arrived, not those of the one it stood in for
   const settlesOnItsFont = async (page: Document) => {
@@ -85,7 +84,7 @@ describe("typography rules", () => {
 
   it("reads a font again once it has loaded", async () => {
     await document.fonts.ready;
-    document.body.innerHTML = LATE;
+    document.body.innerHTML = late();
     const ghost = new Ghost(document.querySelector("[skullet-loading]")!, {
       exact: true,
     });
@@ -96,9 +95,22 @@ describe("typography rules", () => {
   it("reads a font again once it has loaded, in server-rendered HTML", async () => {
     const frame = document.createElement("iframe");
     frame.width = "600";
-    frame.srcdoc = `<!doctype html><style>${SKULLET_CSS}</style>${LATE}<script>${INLINE_SCRIPT}</script>`;
+    frame.srcdoc = `<!doctype html><style>${SKULLET_CSS}</style>${late()}<script>${INLINE_SCRIPT}</script>`;
     document.body.append(frame);
     await new Promise((resolve) => (frame.onload = resolve));
     await settlesOnItsFont(frame.contentDocument!);
+  });
+
+  it("reads a font first needed after the page's others had loaded, in server-rendered HTML", async () => {
+    const frame = document.createElement("iframe");
+    frame.width = "600";
+    frame.srcdoc = `<!doctype html><style>${SKULLET_CSS}</style><main hidden>${late()}<script>${INLINE_SCRIPT}</script></main>`;
+    document.body.append(frame);
+    await new Promise((resolve) => (frame.onload = resolve));
+    const page = frame.contentDocument!;
+    await page.fonts.ready;
+    page.querySelector("main")!.hidden = false;
+    await vi.waitFor(() => expect(bonesIn(page.body)).toHaveLength(1));
+    await settlesOnItsFont(page);
   });
 });
