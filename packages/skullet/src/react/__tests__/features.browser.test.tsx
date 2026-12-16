@@ -418,7 +418,7 @@ describe("SkeletonSuspense", () => {
       return <Card user={ADA} />;
     };
     render(
-      <SkulletProvider reveal="together">
+      <SkulletProvider reveal={{ order: "together", duration: 1000 }}>
         <SkeletonSuspense
           skeleton={
             <div {...{ "skullet-own": "" }}>
