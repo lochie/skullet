@@ -9,6 +9,7 @@ import { Demo } from "@/components/demo";
 import { DocsLayout } from "@/components/docs-layout";
 import { ArticleDemo } from "@/demos/article";
 import { GalleryDemo } from "@/demos/gallery";
+import { IconsDemo } from "@/demos/icons";
 import { ProfileDemo } from "@/demos/profile";
 
 import { Projects } from "./projects";
@@ -517,6 +518,23 @@ Avatar.Skeleton = () => <SkeletonBox width={40} height={40} radius="50%" />;`}
       <Demo hint="Click to reload">
         <GalleryDemo />
       </Demo>
+    </Section>
+
+    <Section id="icons" title="Icons">
+      <p>
+        An <code>&lt;svg&gt;</code> loads as its own shape, with its inner
+        details cut out: a calendar keeps its lines, and a skull its eyes. It
+        shimmers with everything around it. To draw one as a plain box, add{" "}
+        <code>skullet-block</code>.
+      </p>
+      <Demo hint="Click to reload">
+        <IconsDemo />
+      </Demo>
+      <p>
+        Inline SVGs only. One that draws with <code>&lt;use&gt;</code>, an{" "}
+        <code>&lt;img&gt;</code> and an icon drawn by CSS load as a box the
+        icon’s size.
+      </p>
     </Section>
 
     <Section id="resizing" title="Changing size">

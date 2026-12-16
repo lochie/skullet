@@ -345,6 +345,8 @@ skeleton: query by role, which skips it, rather than by text.
 - Every skeleton on the page shimmers in one stream, however late it mounts.
 - An image never holds anything else back: each one still loading keeps a skeleton
   of its own until it has loaded and decoded, then the two crossfade.
+- An inline SVG icon loads as its own shape, inner details cut out; add
+  `skullet-block` to draw it as a box.
 - Fades and the shimmer respect `prefers-reduced-motion`.
 - Give images a size (`width` and `height`, or an `aspect-ratio`); one that only
   gets it on load moves once it does, and the development warning names it.

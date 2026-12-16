@@ -125,6 +125,13 @@
   }
 }
 
+.mascot[data-still="true"] {
+  &,
+  * {
+    animation: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mascot,
   .tail,

@@ -57,16 +57,20 @@ const MascotSkeleton = ({ size }: { size: number }) => (
 export const Mascot = ({
   size = 320,
   loading,
+  still,
 }: {
   size?: number;
   loading?: boolean;
+  /** Holds its pose: no float, blink or look. */
+  still?: boolean;
 }) => {
   const ref = useRef<SVGSVGElement>(null);
 
   // The face toward the pointer, once the real mascot is there; skipped under reduced motion
   useEffect(() => {
     const svg = ref.current;
-    if (!svg || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!svg || still || matchMedia("(prefers-reduced-motion: reduce)").matches)
+      return;
     let frame = 0;
     const look = (event: PointerEvent) => {
       cancelAnimationFrame(frame);
@@ -85,12 +89,13 @@ export const Mascot = ({
       removeEventListener("pointermove", look);
       cancelAnimationFrame(frame);
     };
-  }, [loading]);
+  }, [loading, still]);
 
   return (
     <svg
       ref={ref}
       className={styles.mascot}
+      data-still={still}
       width={size}
       height={size}
       viewBox="0 0 320 320"
