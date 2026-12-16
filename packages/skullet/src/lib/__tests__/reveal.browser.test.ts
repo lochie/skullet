@@ -225,6 +225,11 @@ describe("Reveal", () => {
       await frame();
       expect(content.style.getPropertyValue("mask-image")).toBe("");
       expect(skeleton.style.getPropertyValue("mask-image")).toBe("");
+      // Still filtered, WebKit leaves the content undrawn while the skeleton fades out
+      expect(content.style.filter).toBe("");
+      expect(
+        document.querySelectorAll("filter[id^=skullet-gloss]"),
+      ).toHaveLength(0);
 
       await new Promise((resolve) => setTimeout(resolve, FADE_DURATION + 100));
       expect(getComputedStyle(content).opacity).toBe("1");

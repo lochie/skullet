@@ -449,8 +449,9 @@ function wipe(element: HTMLElement, plan: WipePlan, incoming: boolean) {
     if (!incoming) element.style.opacity = "0";
     return Promise.resolve();
   }
+  let undo: void | (() => void);
   if (incoming) {
-    plan.wipe.effect?.(element, { ...pane, progress });
+    undo = plan.wipe.effect?.(element, { ...pane, progress });
     if (plan.enter) {
       element.animate([plan.enter, {}], {
         duration: plan.duration,
@@ -497,6 +498,8 @@ function wipe(element: HTMLElement, plan: WipePlan, incoming: boolean) {
       if (!incoming) element.style.opacity = "0";
       return;
     }
+    // Still filtered, WebKit leaves the content undrawn while the skeleton fades out: a blank
+    undo?.();
     // Frames dropped: the rest as a crossfade, from as far as the front got
     const rest = FADE_DURATION * (1 - stalledAt);
     if (incoming) return appear(element, 0, rest, stalledAt);

@@ -38,11 +38,11 @@ export type Wipe = {
   mask: (progress: number, pane: WipePane) => string;
   /** The outgoing pane's; the inverse of `mask` when left out. */
   out?: (progress: number, pane: WipePane) => string;
-  /** Runs once on the incoming pane; `progress` keeps counting past 1. */
+  /** Runs once on the incoming pane; `progress` keeps counting past 1. What it returns undoes it, called if the wipe gives way. */
   effect?: (
     element: HTMLElement,
     front: WipePane & { progress: () => number },
-  ) => void;
+  ) => void | (() => void);
 };
 
 /** How content replaces its skeleton; what `choose` returns as content lands wins over the fields beside it. */

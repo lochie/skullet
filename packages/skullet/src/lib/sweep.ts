@@ -192,14 +192,15 @@ const gloss: Wipe["effect"] = (element, { rect, reveal, progress }) => {
   filterHost().append(filter);
   element.style.filter = `url(#${id})`;
 
+  const clear = () => {
+    // Cleared first, matched by id: Safari won't draw an element whose filter is gone, and the style reads back quoted
+    if (element.style.filter.includes(id)) element.style.filter = "";
+    filter.remove();
+  };
   const tick = () => {
+    if (!filter.isConnected) return;
     const at = centre();
-    if (at - half > span || !element.isConnected) {
-      // Cleared first, matched by id: Safari won't draw an element whose filter is gone, and the style reads back quoted
-      if (element.style.filter.includes(id)) element.style.filter = "";
-      filter.remove();
-      return;
-    }
+    if (at - half > span || !element.isConnected) return clear();
     image.setAttribute(
       "x",
       ((at - cx - cy * SLANT_TAN) / rect.width).toFixed(4),
@@ -207,6 +208,7 @@ const gloss: Wipe["effect"] = (element, { rect, reveal, progress }) => {
     requestAnimationFrame(tick);
   };
   tick();
+  return clear;
 };
 
 // Its own outgoing mask rather than a composited inverse: Safari 18 masks only the plainest gradient reliably

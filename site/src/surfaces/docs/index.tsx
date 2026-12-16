@@ -310,7 +310,8 @@ const SPEC: [string, React.ReactNode][] = [
     <>
       A mask across the whole reveal, drawn each frame from progress 0 to 1. The
       outgoing skeleton gets its inverse unless you pass <code>out</code>, and{" "}
-      <code>effect</code> runs on the incoming pane.
+      <code>effect</code> runs on the incoming pane, and can return a function
+      that undoes it.
     </>,
   ],
   ["delay", <>In ms, before the whole reveal starts.</>],
