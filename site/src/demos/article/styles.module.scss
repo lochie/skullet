@@ -19,13 +19,22 @@
   margin: 0.25rem 0 0;
   font-size: 1rem;
   font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--fg-1);
 }
 
+// Three lines whichever article comes back, as its skeleton can't know how long that one runs
 .excerpt {
+  display: -webkit-box;
+  height: 4.5em;
   margin: 0;
+  overflow: hidden;
   font-size: 0.8125rem;
   line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   color: var(--color);
 }
 

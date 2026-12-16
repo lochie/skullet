@@ -79,7 +79,7 @@ const DELAY = 1000;
 const SAMPLE: Post = {
   title: "Designing for the wait",
   excerpt:
-    "Loading states are the first thing people see, and on a slow connection the thing they see most.",
+    "Loading states are the first thing people see, and on a slow connection the thing they see most. A good one takes up exactly the room of what it stands in for.",
   author: "John Doe",
   read: "4 min read",
 };

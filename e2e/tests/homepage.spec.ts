@@ -86,6 +86,38 @@ test("every demo settles into its content", async ({ page }) => {
   });
 });
 
+test("the article demo is as tall loading as loaded, whichever article comes back", async ({
+  page,
+}) => {
+  const line = "It is measured before the content arrives, and never after. ";
+  for (const width of [375, 1400]) {
+    await page.setViewportSize({ width, height: 1000 });
+    for (const extract of [line, line.repeat(6)]) {
+      await page.route(
+        "https://en.wikipedia.org/api/rest_v1/page/summary/**",
+        // One sentence, so the demo keeps the whole of it
+        (route) =>
+          route.fulfill({
+            json: {
+              title: "Skeleton",
+              extract: extract.replaceAll(". ", ", "),
+            },
+          }),
+      );
+      await page.goto("/");
+      const reveal = page.locator("[skullet-reveal]", { hasText: "min read" });
+      const height = async () => (await reveal.boundingBox())!.height;
+      const loading = await height();
+      await expect(reveal).toContainText("It is measured");
+      await page.waitForTimeout(600);
+      expect(await height(), `${width}px, ${extract.length} long`).toBeCloseTo(
+        loading,
+        0,
+      );
+    }
+  }
+});
+
 // The bug class only pixels show: a pane masked, filtered or faded to nothing while it's meant to be on screen
 test("no demo is ever blank while it reveals", async ({ page }) => {
   // Tall enough for every demo: a full-page screenshot resizes the viewport, which re-measures what it's checking
