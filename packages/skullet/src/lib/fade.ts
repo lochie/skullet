@@ -57,11 +57,38 @@ const isSkeleton = (element: Element) =>
     `[${ATTR_LAYER}], [${ATTR_GHOST}], :scope > [${ATTR_OWN}]`,
   );
 
+const NEAR = 2; // px: how far an image may stand from its bone on any side
+
 const sameBox = (a: DOMRect, b: DOMRect) =>
-  Math.abs(a.left - b.left) < 2 &&
-  Math.abs(a.top - b.top) < 2 &&
-  Math.abs(a.width - b.width) < 2 &&
-  Math.abs(a.height - b.height) < 2;
+  Math.abs(a.left - b.left) < NEAR &&
+  Math.abs(a.top - b.top) < NEAR &&
+  Math.abs(a.width - b.width) < NEAR &&
+  Math.abs(a.height - b.height) < NEAR;
+
+/** Looks up the first of `bones` standing where a rect does, in a grid of their corners. */
+function boneFinder(bones: HTMLElement[]) {
+  type Placed = { bone: HTMLElement; box: DOMRect; index: number };
+  const grid = new Map<string, Placed[]>();
+  const cell = (value: number) => Math.floor(value / NEAR);
+  bones.forEach((bone, index) => {
+    const box = bone.getBoundingClientRect();
+    const key = `${cell(box.left)},${cell(box.top)}`;
+    const placed = grid.get(key);
+    if (placed) placed.push({ bone, box, index });
+    else grid.set(key, [{ bone, box, index }]);
+  });
+  return (rect: DOMRect) => {
+    let found: Placed | undefined;
+    for (const x of [-1, 0, 1]) {
+      for (const y of [-1, 0, 1]) {
+        const key = `${cell(rect.left) + x},${cell(rect.top) + y}`;
+        const match = grid.get(key)?.find(({ box }) => sameBox(box, rect));
+        if (match && !(found && found.index < match.index)) found = match;
+      }
+    }
+    return found;
+  };
+}
 
 // Bones standing in for images still loading, by reveal
 const standIns = new WeakMap<Element, Set<HTMLElement>>();
@@ -85,27 +112,35 @@ function holdImages(element: HTMLElement, root: HTMLElement) {
   queueMicrotask(() => {
     if (!element.isConnected) return;
     const origin = root.getBoundingClientRect();
-    const bones = [
-      ...root.querySelectorAll(`:scope > [${ATTR_EXITING}] [${ATTR_LAYER}]`),
-    ].flatMap(rectsOf);
+    const boneAt = boneFinder(
+      [
+        ...root.querySelectorAll(`:scope > [${ATTR_EXITING}] [${ATTR_LAYER}]`),
+      ].flatMap(rectsOf),
+    );
     const stands = standIns.get(root) ?? new Set<HTMLElement>();
     standIns.set(root, stands);
 
-    for (const image of images) {
+    // Every image is measured before any stand-in goes up: a read after each would lay the page out again
+    const placed = images.map((image) => {
       const rect = image.getBoundingClientRect();
       // Its bone in the skeleton, which the stand-in takes over exactly
-      const bone = bones.find((b) => sameBox(b.getBoundingClientRect(), rect));
-      const box = bone?.getBoundingClientRect() ?? rect;
+      const { bone, box } = boneAt(rect) ?? { bone: undefined, box: rect };
+      const radius =
+        bone?.style.borderRadius || getComputedStyle(image).borderRadius;
+      return { image, bone, box, radius };
+    });
+    const { clientLeft, clientTop } = root;
+
+    for (const { image, bone, box, radius } of placed) {
       const stand = document.createElement("div");
       stand.setAttribute(ATTR_RECT, "");
       Object.assign(stand.style, {
         position: "absolute",
-        left: `${box.left - origin.left - root.clientLeft}px`,
-        top: `${box.top - origin.top - root.clientTop}px`,
+        left: `${box.left - origin.left - clientLeft}px`,
+        top: `${box.top - origin.top - clientTop}px`,
         width: `${box.width}px`,
         height: `${box.height}px`,
-        borderRadius:
-          bone?.style.borderRadius || getComputedStyle(image).borderRadius,
+        borderRadius: radius,
         backgroundColor: BASE,
         backgroundRepeat: "no-repeat",
         pointerEvents: "none",
