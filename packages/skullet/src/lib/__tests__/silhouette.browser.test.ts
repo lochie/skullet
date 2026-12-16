@@ -144,11 +144,11 @@ describe("an svg's skeleton", () => {
     const { left, top } = bone.getBoundingClientRect();
     const page = document.documentElement.clientWidth;
     const band = Math.min(Math.max(page * 0.4, 80), 320);
-    const period = band * 2.5;
+    const period = 800;
     const along = left + 12 + (top + 12) * SLANT_TAN;
     const { duration } = light!.effect!.getTiming();
     light!.pause();
-    for (const step of [0, 0.2, 0.4, 0.6, 0.8]) {
+    for (let step = 0; step < 1; step += 0.04) {
       light!.currentTime = step * Number(duration);
       const at = along * SLANT_COS - step * period;
       const over = (((at % period) + period) % period) / band;

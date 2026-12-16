@@ -7,7 +7,7 @@ import { silhouetteOf, svgNode } from "./silhouette";
 const SWEEP = 0.7; // of a duration a sweep takes at the reference width — sweeps run back to back, so this sets the pace
 const REFERENCE_WIDTH = 1280; // A shimmer's duration is one loop across this; any other width keeps its pace
 const MAX_BAND = 320; // The highlight's width, so it doesn't grow heavier on a wide screen
-const SPACING = 2.5; // bands follow each other this many band-widths apart, start to start — the gap between sweeps
+const PERIOD = 800; // px across the slant from one band to the next — fixed, so they pass as often on any width
 const PULSE_LOW = 0.45; // opacity at the bottom of a pulse
 const ICON = 32; // px: up to this size a shape lights up whole as the band passes, too small to show which side it reached first
 const REAP_EVERY = 1000; // ms between checks for looping elements that have left the document
@@ -66,29 +66,28 @@ const STOPS: [at: number, alpha: number][] = [
   ]),
 ];
 
+// Each stop's px from the start of a band, to the start of the next
+const stopsOf = (band: number): [px: number, alpha: number][] => [
+  ...STOPS.map(([at, alpha]): [number, number] => [at * band, alpha]),
+  [PERIOD, 0],
+];
+
 // How lit a point is as the stream passes over it, last stop first
-const PASSING: Keyframe[] = [
-  [SPACING, 0] as const,
-  ...[...STOPS].reverse(),
-].map(([at, opacity]) => ({ offset: 1 - at / SPACING, opacity }));
+const passing = (band: number): Keyframe[] =>
+  stopsOf(band)
+    .reverse()
+    .map(([px, opacity]) => ({ offset: 1 - px / PERIOD, opacity }));
 
 const highlight = (alpha: number) =>
   `color-mix(in srgb, ${HIGHLIGHT} ${(alpha * 100).toFixed(1)}%, transparent)`;
 
-// A band every `period` px along the slant is one every `across` px along the page
-const repeatOf = (band: number) => {
-  const period = band * SPACING;
-  return { period, across: period / COS };
-};
+const ACROSS = PERIOD / COS; // The same distance along the page
 
-/** Highlights `SPACING` band-widths apart, in px from the element's corner. */
+/** Highlights `PERIOD` apart, in px from the element's corner. */
 const highlights = (band: number) =>
   // In srgb by name: Firefox misplaces the stops of mixed colours left to its default
-  `repeating-linear-gradient(${SLANT_ANGLE} in srgb, ${[
-    ...STOPS,
-    [SPACING, 0] as const,
-  ]
-    .map(([at, alpha]) => `${highlight(alpha)} ${(at * band).toFixed(2)}px`)
+  `repeating-linear-gradient(${SLANT_ANGLE} in srgb, ${stopsOf(band)
+    .map(([px, alpha]) => `${highlight(alpha)} ${px.toFixed(2)}px`)
     .join(", ")})`;
 
 // Browsers run an infinite animation after its element is removed, pinning the detached tree to the timeline
@@ -168,9 +167,8 @@ const isStill = (element: Element, motion: Motion) =>
 // The highlights over `box`, in a child wider than it moved by transform: a moving background repaints every frame
 function stream(box: Span, area: Span, motion: Motion) {
   const { band, along, pace } = streamOf(box, area, motion);
-  const { across } = repeatOf(band);
   // Placed by its edge, with no background-size: Chromium holds every tile in memory
-  const before = across + (((along % across) + across) % across);
+  const before = ACROSS + (((along % ACROSS) + ACROSS) % ACROSS);
   return {
     css: `position:absolute;top:0;bottom:0;left:${-before}px;width:calc(100% + ${before}px);background-image:${highlights(band)}`,
     start: (element: HTMLElement) =>
@@ -178,9 +176,9 @@ function stream(box: Span, area: Span, motion: Motion) {
         element,
         [
           { transform: "translateX(0)" },
-          { transform: `translateX(${across}px)` },
+          { transform: `translateX(${ACROSS}px)` },
         ],
-        { duration: across * pace },
+        { duration: ACROSS * pace },
       ),
   };
 }
@@ -276,15 +274,14 @@ function shimmerShape(
   if (motion.animation === "pulse") return pulse(element, motion.duration);
 
   const { band, along, pace } = streamOf(box, area, motion);
-  const { period, across: tile } = repeatOf(band);
 
   if (Math.max(width, height) <= ICON) {
     const lit = draw(HIGHLIGHT);
     element.append(lit);
     const centre = along + width / 2 + (height / 2) * SLANT_TAN;
-    loop(lit, PASSING, {
-      duration: tile * pace,
-      iterationStart: 1 - ((((centre / tile) % 1) + 1) % 1),
+    loop(lit, passing(band), {
+      duration: ACROSS * pace,
+      iterationStart: 1 - ((((centre / ACROSS) % 1) + 1) % 1),
     });
     return;
   }
@@ -295,31 +292,31 @@ function shimmerShape(
     spreadMethod: "repeat",
     x1: 0,
     y1: 0,
-    x2: period * COS,
-    y2: period * SIN,
+    x2: PERIOD * COS,
+    y2: PERIOD * SIN,
   });
-  for (const [at, alpha] of [...STOPS, [SPACING, 0] as const]) {
-    const stop = svgNode("stop", { offset: at / SPACING });
+  for (const [px, alpha] of stopsOf(band)) {
+    const stop = svgNode("stop", { offset: px / PERIOD });
     stop.style.stopColor = highlight(alpha);
     gradient.append(stop);
   }
   const light = svgNode("rect", {
-    x: -tile,
-    width: width + tile * 2,
+    x: -ACROSS,
+    width: width + ACROSS * 2,
     height,
     fill: `url(#${id}-light)`,
   });
   root.prepend(gradient);
   root.querySelector("g[mask]")!.append(light);
 
-  const start = -(((along % tile) + tile) % tile);
+  const start = -(((along % ACROSS) + ACROSS) % ACROSS);
   loop(
     light,
     [
       { transform: `translateX(${start}px)` },
-      { transform: `translateX(${start + tile}px)` },
+      { transform: `translateX(${start + ACROSS}px)` },
     ],
-    { duration: tile * pace },
+    { duration: ACROSS * pace },
   );
 }
 

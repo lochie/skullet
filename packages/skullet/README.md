@@ -203,7 +203,7 @@ const theme = {
 
 - `speed` is set per animation: a shimmer loops in 4s or 2s, a pulse in 2.4s
   or 1.2s. A shimmer keeps the pace it has across a 1280px screen on any
-  width, so a wide monitor doesn't make it race.
+  width, and its highlights pass as often, so no screen makes it race.
 - `shimmer` sweeps one highlight across the whole page; `group-shimmer` gives
   each skeleton a sweep of its own; `pulse` fades every skeleton softly in and out.
   Each keeps one phase across the page.

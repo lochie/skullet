@@ -1,5 +1,6 @@
 import { bonesIn } from "@skullet/test-cases";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { page } from "vitest/browser";
 import {
   addStyles,
   createSkeletonBox,
@@ -137,17 +138,61 @@ describe("animation", () => {
     expect(lower.from).toBeLessThan(upper.from);
   });
 
-  it("sweeps at one pace, however wide its span", () => {
-    const pace = (width: number) => {
-      const { bones } = skeleton(
-        `--skullet-animation: group-shimmer; width: ${width}px`,
+  const ICONS = `<p style="margin: 0">Some text</p>${[24, 100]
+    .map(
+      (size) =>
+        `<svg viewBox="0 0 24 24" style="display: block; width: ${size}px; height: ${size}px"><path d="M12 2l10 20H2z"/></svg>`,
+    )
+    .join("")}`;
+
+  // ms between highlights, and px per s, for every light in a skeleton: text, icon and larger svg
+  const passes = (variables: string) => {
+    const { root } = skeleton(variables, ICONS);
+    const { shadowRoot } = root.querySelector("[skullet-layer]")!;
+    return [...shadowRoot!.querySelectorAll("*")]
+      .flatMap((element) => element.getAnimations())
+      .map(({ effect }) => {
+        const time = Number(effect!.getTiming().duration);
+        const [from, to] = (effect as KeyframeEffect)
+          .getKeyframes()
+          .map(
+            ({ transform }) => transform && new DOMMatrix(String(transform)),
+          );
+        // An icon lights up whole, so it has no speed
+        const speed = from && to ? ((to.m41 - from.m41) / time) * 1000 : null;
+        return { time: Math.round(time), speed: speed && Math.round(speed) };
+      });
+  };
+  const every = (time: number, speed: number) => [
+    { time, speed: null },
+    { time, speed },
+    { time, speed },
+  ];
+
+  it.each([177, 375, 768, 1280, 1920])(
+    "keeps one speed and one time between highlights on a page %ipx wide",
+    async (width) => {
+      const { innerWidth, innerHeight } = window;
+      await page.viewport(width, 800);
+      try {
+        expect(passes("--skullet-speed: slow")).toEqual(every(1490, 571));
+        expect(passes("--skullet-speed: fast")).toEqual(every(745, 1143));
+      } finally {
+        await page.viewport(innerWidth, innerHeight);
+      }
+    },
+  );
+
+  it.each([48, 177, 375, 768, 1280, 1920])(
+    "keeps them in a group %ipx wide too",
+    (width) => {
+      const group = `--skullet-animation: group-shimmer; width: ${width}px`;
+      expect(passes(group)).toEqual(every(1490, 571));
+      expect(passes(`${group}; --skullet-speed: fast`)).toEqual(
+        every(745, 1143),
       );
-      const effect = animation(movingIn(bones[0]!))!.effect!;
-      const { from, to } = sweep(bones[0]!);
-      return (to - from) / Number(effect.getTiming().duration);
-    };
-    expect(pace(200)).toBeCloseTo(pace(600), 3);
-  });
+    },
+  );
 
   it("takes each animation's own slow and fast", () => {
     const loop = (variables: string) => {
@@ -162,7 +207,7 @@ describe("animation", () => {
     expect(loop("--skullet-animation: pulse; --skullet-speed: fast")).toBe(
       DURATIONS.pulse.fast,
     );
-    // A shimmer's loop is one period of the stream, at a pace set for 1280px
+    // A shimmer's loop is the time from one highlight to the next
     const slow = loop("--skullet-speed: slow");
     const fast = loop("--skullet-speed: fast");
     expect(slow / fast).toBeCloseTo(
