@@ -300,7 +300,8 @@ option and `<skullet-reveal>` as `remember="false"`.
 ## Hints
 
 - `skullet-block` draws an element as one block.
-- `skullet-ignore` draws nothing for an element.
+- `skullet-ignore` draws nothing for an element. An empty one, like a divider
+  line, stays on screen.
 - In React, a component with a static `Skeleton` is rendered as that instead:
 
 ```tsx

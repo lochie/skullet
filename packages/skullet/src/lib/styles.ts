@@ -27,6 +27,9 @@ const icon = `i[aria-hidden="true"]`;
 // The inner :is() looks spare, but WebKit ignores a descendant selector straight inside :not() in @scope
 const emptyText = `:scope :is(${text}):empty:not(:is(svg *, [${ATTR_IGNORE}], [${ATTR_IGNORE}] *, ${probe}, ${icon}))`;
 
+// An ignored element with nothing in it, like a divider line: a surface like any container's, so on screen throughout
+export const KEPT = `:is([${ATTR_IGNORE}], [${ATTR_IGNORE}] *):empty:not(${media})`;
+
 /** The whole stylesheet, for rendering into a page yourself. */
 export const SKULLET_CSS = `
 [${ATTR_REVEAL}] {
@@ -98,7 +101,7 @@ skullet-reveal[loading]:not(:defined) {
   }
 
   /* Leaves are drawn by bones, so their own paint never shows; visibility, as measuring reads it */
-  :scope :is(:not(:has(*)), ${media}, [${ATTR_COVERED}], [${ATTR_BLOCK}]):not(svg *) {
+  :scope :is(:not(:has(*)):not(:where(${KEPT})), ${media}, [${ATTR_COVERED}], [${ATTR_BLOCK}]):not(svg *) {
     visibility: hidden !important;
   }
 

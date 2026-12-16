@@ -1,6 +1,6 @@
 import { bonesIn } from "@skullet/test-cases";
 import { afterEach, expect, it } from "vitest";
-import { Ghost } from "..";
+import { fadeIn, fadeOut, Ghost } from "..";
 
 const ghosts: Ghost[] = [];
 
@@ -82,4 +82,51 @@ it("keeps placeholder text for unmarked empty spans and table cells", () => {
   for (const element of root.querySelectorAll("span, td")) {
     expect(getComputedStyle(element, "::before").content).toBe('"000000"');
   }
+});
+
+const LINE = `<div class="line" skullet-ignore style="height: 1px; background: rgb(0 0 0)"></div>`;
+
+it("keeps an ignored empty line on screen, and one inside an ignored element", () => {
+  const root = mount(
+    `<p>One</p>${LINE}<div skullet-ignore><i class="line"></i></div><p>Two</p>`,
+  );
+  load(root);
+  for (const line of root.querySelectorAll(".line")) {
+    expect(getComputedStyle(line).visibility).toBe("visible");
+  }
+  expect(bonesIn(root)).toHaveLength(2);
+});
+
+it("still hides ignored text and media, and empty elements nothing ignores", () => {
+  const root = mount(
+    `<span skullet-ignore>New</span><svg skullet-ignore></svg><img skullet-ignore><div></div>
+    <div skullet-block><i skullet-ignore></i></div>`,
+  );
+  load(root);
+  for (const element of root.querySelectorAll("span, svg, img, div > i")) {
+    expect(getComputedStyle(element).visibility).toBe("hidden");
+  }
+  expect(
+    getComputedStyle(root.querySelector("[skullet-ghost] > div")!).visibility,
+  ).toBe("hidden");
+});
+
+it("never fades an ignored line in over a sequenced reveal", () => {
+  const root = document.body.appendChild(document.createElement("div"));
+  root.setAttribute("skullet-reveal", "");
+  root.innerHTML = `<div skullet-pane><div skullet-loading><div skullet-ghost><p>One</p>${LINE}<p>Two</p></div></div></div>`;
+  const leaving = root.firstElementChild as HTMLElement;
+  ghosts.push(
+    new Ghost(leaving.firstElementChild as HTMLElement, { exact: true }),
+  );
+  const arriving = document.createElement("div");
+  arriving.setAttribute("skullet-pane", "");
+  arriving.innerHTML = `<p>One</p>${LINE}<p>Two</p>`;
+  root.append(arriving);
+  fadeIn(arriving, "sequence");
+  fadeOut(leaving);
+  expect(getComputedStyle(arriving.querySelector("p + div + p")!).opacity).toBe(
+    "0",
+  );
+  expect(getComputedStyle(arriving.querySelector(".line")!).opacity).toBe("1");
 });

@@ -26,10 +26,7 @@ const Schedule = () => {
               <Fragment key={event.time}>
                 {i > 0 && (
                   <tr skullet-ignore="" className={styles.rule}>
-                    <td colSpan={2}>
-                      {/* An element with no children is hidden while loading, line and all */}
-                      <span />
-                    </td>
+                    <td colSpan={2} />
                   </tr>
                 )}
                 <tr>

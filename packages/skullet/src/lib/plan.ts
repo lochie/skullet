@@ -1,4 +1,5 @@
 import { ATTR_EXITING, CASCADE_SPREAD, FADE_DURATION } from "./constants";
+import { KEPT } from "./styles";
 
 /** Where one piece of a reveal sits: a piece of content arriving, or a rect of the skeleton leaving. */
 export type Piece = {
@@ -149,6 +150,7 @@ export function pieces(root: Element): Element[] {
   const found: Element[] = [];
   const visit = (element: Element) => {
     for (const child of element.children) {
+      if (child.matches(KEPT)) continue;
       const ownText = [...child.childNodes].some(
         (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
       );

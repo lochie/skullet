@@ -456,8 +456,8 @@ Avatar.Skeleton = () => <SkeletonBox width={40} height={40} radius="50%" />;`}
 <span skullet-ignore="">New</span>`}
       />
       <p>
-        An ignored element keeps its size while loading, so the lines between
-        these rows stay thin.
+        An ignored element keeps its size while loading, and an empty one stays
+        on screen, so the lines between these rows stay thin.
       </p>
       <SpacersDemo />
       <p>
@@ -904,9 +904,9 @@ export function Results(props) {
           <code>onReload</code> start the request. On success, pass an array of
           items with a <code>title</code> and <code>detail</code>, then clear{" "}
           <code>loading</code>. Keep the previous items during a reload so the
-          skeleton can reuse their shape. On failure, set <code>error</code>{" "}
-          and clear <code>loading</code> so the reader can retry. Match the
-          sample to the expected number and shape of results.
+          skeleton can reuse their shape. On failure, set <code>error</code> and
+          clear <code>loading</code> so the reader can retry. Match the sample
+          to the expected number and shape of results.
         </p>
       </div>
     </Section>
