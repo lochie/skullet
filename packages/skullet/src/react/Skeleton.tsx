@@ -13,6 +13,7 @@ import {
   shapeEra,
 } from "../lib";
 import {
+  inert,
   Loading,
   Pane,
   Settled,
@@ -142,7 +143,7 @@ export function Skeleton<T>(props: SkeletonProps<T>) {
       <>
         {label && <span {...{ [ATTR_STATUS]: "" }}>{label}</span>}
         {/* Marked as drawing its own skeleton, so the reveal treats it as one */}
-        <div {...{ [ATTR_OWN]: "" }} aria-hidden>
+        <div {...{ [ATTR_OWN]: "" }} aria-hidden {...inert}>
           {skeleton}
         </div>
       </>

@@ -224,7 +224,7 @@
           <span {...{ [ATTR_STATUS]: '' }}>{props.label}</span>
         {/if}
         {#if props.skeleton}
-          <div {...{ [ATTR_OWN]: '' }} aria-hidden="true">{@render props.skeleton()}</div>
+          <div {...{ [ATTR_OWN]: '' }} aria-hidden="true" inert>{@render props.skeleton()}</div>
         {:else}
           <!-- Snapshot and bones are Ghost's to fill, never Svelte's -->
           <div

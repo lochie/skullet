@@ -11,7 +11,7 @@
 
 <Skeleton data={name} {label}>
   {#snippet skeleton()}
-    <p style="margin: 8px 0">Drawn by hand</p>
+    <p style="margin: 8px 0">Drawn by <a href="#hand">hand</a></p>
   {/snippet}
   {#snippet children(value)}
     <p style="margin: 8px 0">{value}</p>

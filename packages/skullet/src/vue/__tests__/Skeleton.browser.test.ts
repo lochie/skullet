@@ -213,6 +213,22 @@ describe("Vue label", () => {
   });
 });
 
+it("keeps the keyboard out of a skeleton of your own in Vue", () => {
+  const container = mount(() =>
+    h(
+      Skeleton,
+      { loading: true },
+      {
+        default: () => card(ADA),
+        skeleton: () => h("a", { href: "#profile" }, "Drawn by hand"),
+      },
+    ),
+  );
+  const link = container.querySelector("a")!;
+  link.focus();
+  expect(document.activeElement).not.toBe(link);
+});
+
 describe("Vue reveal event", () => {
   it("is emitted once content has come in over a skeleton", async () => {
     const user: Ref<User | null> = ref(null);

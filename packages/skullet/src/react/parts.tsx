@@ -44,7 +44,7 @@ export const Styles = () => {
 };
 
 // A boolean from React 19; before it, an unknown attribute that only renders as a string
-const inert = (REACT_19 ? { inert: true } : { inert: "" }) as object;
+export const inert = (REACT_19 ? { inert: true } : { inert: "" }) as object;
 
 type WithOwnSkeleton = {
   Skeleton?: React.ComponentType<Record<string, unknown>>;

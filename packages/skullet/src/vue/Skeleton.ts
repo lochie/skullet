@@ -217,7 +217,7 @@ export const Skeleton = defineComponent({
               // Marked as drawing its own skeleton, so the reveal treats it as one
               h(
                 "div",
-                { [ATTR_OWN]: "", "aria-hidden": "true" },
+                { [ATTR_OWN]: "", "aria-hidden": "true", inert: "" },
                 slots.skeleton(),
               ),
             ]

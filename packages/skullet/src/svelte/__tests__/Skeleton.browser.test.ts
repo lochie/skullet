@@ -176,6 +176,15 @@ describe("Svelte label", () => {
   });
 });
 
+it("keeps the keyboard out of a skeleton of your own in Svelte", () => {
+  const target = document.body.appendChild(document.createElement("div"));
+  app = mount(Custom, { target, props: {} });
+  flushSync();
+  const link = target.querySelector("a")!;
+  link.focus();
+  expect(document.activeElement).not.toBe(link);
+});
+
 describe("Svelte Skeleton with a promise", () => {
   it("stores nothing inside a provider set to remember nothing", async () => {
     const target = document.body.appendChild(document.createElement("div"));

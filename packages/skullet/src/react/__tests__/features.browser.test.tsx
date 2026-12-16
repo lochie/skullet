@@ -148,6 +148,41 @@ describe("accessibility", () => {
     expect(reveal().hasAttribute("aria-busy")).toBe(false);
   });
 
+  it("keeps the keyboard out of a skeleton of your own, its motion and the clicks around it as they were", () => {
+    const opened = vi.fn();
+    render(
+      <section onClick={opened}>
+        <style>{`@keyframes blink { to { opacity: 0.5 } }`}</style>
+        <Skeleton
+          loading
+          skeleton={
+            <a href="#profile" style={{ display: "block" }}>
+              <b style={{ animation: "blink 1s infinite" }}>Drawn by hand</b>
+            </a>
+          }
+        >
+          <Card user={ADA} />
+        </Skeleton>
+        <button>Retry</button>
+      </section>,
+    );
+    const link = container.querySelector("a")!;
+    link.focus();
+    expect(document.activeElement).not.toBe(link);
+    const retry = container.querySelector("button")!;
+    retry.focus();
+    expect(document.activeElement).toBe(retry);
+
+    const [blink] = container.querySelector("b")!.getAnimations();
+    expect(blink!.playState).toBe("running");
+    const { left, top } = link.getBoundingClientRect();
+    const under = document.elementFromPoint(left + 5, top + 5) as HTMLElement;
+    expect(link.contains(under)).toBe(false);
+    under.click();
+    retry.click();
+    expect(opened).toHaveBeenCalledTimes(2);
+  });
+
   it("reads its label once beside a skeleton of your own, taking no space", async () => {
     const ui = (user: User | null, label?: string) => (
       <Skeleton

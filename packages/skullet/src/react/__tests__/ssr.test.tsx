@@ -16,6 +16,16 @@ describe("server rendering", () => {
     expect(html).toContain("<p>Ada</p>");
   });
 
+  it("renders a skeleton of your own inert", () => {
+    expect(
+      renderToString(
+        <Skeleton loading skeleton={<a href="#profile">Drawn by hand</a>}>
+          <p>Ada</p>
+        </Skeleton>,
+      ),
+    ).toMatch(/<div skullet-own="" aria-hidden="true" inert="">/);
+  });
+
   it("renders plain children and content", () => {
     expect(
       renderToString(
