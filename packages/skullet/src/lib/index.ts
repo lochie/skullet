@@ -43,7 +43,7 @@ export type {
 export { debugging, setDebug } from "./debug";
 export { DEFAULT_TEXT, measureSkeleton } from "./measure";
 export type { SkeletonRect, TextBottom, TextTop } from "./measure";
-export { rectsOf, drawSkeleton, motionOf, shimmer } from "./shimmer";
+export { rectsOf, drawSkeleton, lightsOf, motionOf, shimmer } from "./shimmer";
 export { Ghost, redraw } from "./ghost";
 export type { GhostOptions } from "./ghost";
 export { Memory } from "./memory";

@@ -89,6 +89,13 @@ describe("looping animations", () => {
     },
   );
 
+  it.each([1, 40])("run one loop for a skeleton of %i lines", (lines) => {
+    const reveal = new Reveal(stage());
+    reveal.load(html("<p>Line</p>".repeat(lines)));
+    expect(running()).toHaveLength(1);
+    reveal.destroy();
+  });
+
   it("stop on an svg's shape drawn over by another, and only there", async () => {
     const layer = stage();
     const content = stage();
@@ -103,9 +110,9 @@ describe("looping animations", () => {
   });
 
   it.each([
-    ["line", LINES],
+    ["lines", LINES],
     ["svg's shape", ICON],
-  ])("start again on the same %s once it's back", async (_name, markup) => {
+  ])("start again on the same %s once they're back", async (_name, markup) => {
     const layer = stage();
     const content = stage();
     content.innerHTML = markup;
@@ -117,12 +124,13 @@ describe("looping animations", () => {
 
     document.body.prepend(layer);
     drawSkeleton(layer, rects);
-    expect(running()).toHaveLength(rects.length);
+    expect(running()).toHaveLength(1);
     expect(running().every((loop) => loop.startTime === 0)).toBe(true);
   });
 
   it("stop on bones dropped by a re-measure, and only those", async () => {
     const root = stage();
+    root.style.setProperty("--skullet-animation", "pulse");
     const reveal = new Reveal(root);
     reveal.load(html(LINES));
     const before = bonesIn(root).length;

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FADE_DURATION } from "../constants";
 import { bonesIn, settle as settled } from "@skullet/test-cases";
-import { fadeIn, forgetShapes, Reveal } from "..";
+import { fadeIn, forgetShapes, lightsOf, Reveal } from "..";
 
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 const settle = () => settled(FADE_DURATION + 50);
@@ -298,8 +298,8 @@ describe("Reveal", () => {
     const second = new Reveal(root.appendChild(document.createElement("div")));
     second.load(html(`<p>Second</p>`));
 
-    const animations = bones(root).map(
-      (bone) => (bone as HTMLElement).getAnimations()[0]!,
+    const animations = [...root.querySelectorAll("[skullet-layer]")].map(
+      (layer) => lightsOf(layer)[0]!.firstElementChild!.getAnimations()[0]!,
     );
     expect(animations).toHaveLength(2);
     expect(animations.map((a) => a.startTime)).toEqual([0, 0]);
@@ -361,7 +361,8 @@ describe("Reveal", () => {
     const reveal = new Reveal(root);
     reveal.load(html(`<p>Still</p>`));
 
-    expect((bones(root)[0] as HTMLElement).getAnimations()).toHaveLength(0);
+    expect(bones(root)[0]!.getAnimations()).toHaveLength(0);
+    expect(lightsOf(root.querySelector("[skullet-layer]")!)).toHaveLength(0);
     reveal.destroy();
   });
 });
@@ -385,6 +386,39 @@ describe("Reveal onReveal", () => {
 });
 
 describe("a sequenced reveal", () => {
+  it("reads nothing of its skeleton once the light or a bone has started to go", async () => {
+    const root = stage();
+    const reveal = new Reveal(root, { reveal: "sequence" });
+    reveal.load(html("<p>One</p><p>Two</p><p>Three</p>"));
+    await frame();
+    const layer = root.querySelector("[skullet-layer]")!;
+    const leaving = new Set<unknown>([...bones(root), ...lightsOf(layer)]);
+
+    const order: string[] = [];
+    const { getBoundingClientRect, animate } = Element.prototype;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        if (leaving.has(this)) order.push("read");
+        return getBoundingClientRect.call(this);
+      },
+    );
+    vi.spyOn(Element.prototype, "animate").mockImplementation(function (
+      this: Element,
+      ...args
+    ) {
+      if (leaving.has(this)) order.push("start");
+      return animate.apply(this, args);
+    });
+    reveal.show(html("<p>One</p><p>Two</p><p>Three</p>"));
+    await Promise.resolve();
+
+    expect(order).toEqual([
+      ...Array(3).fill("read"),
+      ...Array(4).fill("start"),
+    ]);
+    reveal.destroy();
+  });
+
   it("fades out a skeleton the content drew itself, rather than dropping it", async () => {
     const root = stage();
     const reveal = new Reveal(root, { reveal: "sequence" });

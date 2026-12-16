@@ -1,4 +1,4 @@
-import { ATTR_RECT, BASE, DURATIONS, HIGHLIGHT } from "./constants";
+import { ATTR_LIGHT, ATTR_RECT, BASE, DURATIONS, HIGHLIGHT } from "./constants";
 import type { SkulletAnimation, SkulletSpeed } from "./theme";
 import { animationsOf, prefersReducedMotion } from "./motion";
 import type { SkeletonRect } from "./measure";
@@ -68,20 +68,6 @@ const STOPS: [at: number, alpha: number][] = [
 const highlight = (alpha: number) =>
   `color-mix(in srgb, ${HIGHLIGHT} ${(alpha * 100).toFixed(1)}%, transparent)`;
 
-/** Highlights `SPACING` band-widths apart, in px from the box's corner, so every rect draws the same stream. */
-function highlights(band: number) {
-  const period = band * SPACING;
-  const stops = STOPS.map(
-    ([at, alpha]) => `${highlight(alpha)} ${(at * band).toFixed(2)}px`,
-  );
-
-  return {
-    // Across, the stream repeats every `period` along the slant
-    width: period / COS,
-    image: `repeating-linear-gradient(${SLANT_ANGLE}, ${stops.join(", ")}, transparent ${period.toFixed(2)}px)`,
-  };
-}
-
 // A band every `period` px along the slant is one every `across` px along the page
 const repeatOf = (band: number) => {
   const period = band * SPACING;
@@ -89,7 +75,7 @@ const repeatOf = (band: number) => {
 };
 
 /** Highlights `SPACING` band-widths apart, in px from the element's corner. */
-const passing = (band: number) =>
+const highlights = (band: number) =>
   // In srgb by name: Firefox misplaces the stops of mixed colours left to its default
   `repeating-linear-gradient(${SLANT_ANGLE} in srgb, ${[
     ...STOPS,
@@ -108,7 +94,7 @@ function reap() {
     animation.cancel();
     loops.delete(element);
     // So a skeleton put back in the document is redrawn with its motion
-    element.closest(`[${ATTR_RECT}]`)?.removeAttribute("data-motion");
+    element.closest("[data-motion]")?.removeAttribute("data-motion");
   }
   reaper = loops.size ? setTimeout(reap, REAP_EVERY) : undefined;
 }
@@ -172,33 +158,6 @@ const isStill = (element: Element, motion: Motion) =>
   typeof element.animate !== "function" ||
   motion.animation === "none";
 
-function shimmerBar(
-  element: HTMLElement,
-  box: Span,
-  area: Span,
-  motion: Motion,
-) {
-  element.style.backgroundImage = "";
-  element.style.backgroundRepeat = "";
-  if (isStill(element, motion)) return;
-  if (motion.animation === "pulse") return pulse(element, motion.duration);
-
-  const { band, along, pace } = streamOf(box, area, motion);
-  const { width: tile, image } = highlights(band);
-
-  element.style.backgroundImage = image;
-  element.style.backgroundSize = `${tile}px 100%`;
-  element.style.backgroundRepeat = "repeat-x";
-  loop(
-    element,
-    [
-      { backgroundPosition: `${-along}px 0` },
-      { backgroundPosition: `${tile - along}px 0` },
-    ],
-    { duration: tile * pace },
-  );
-}
-
 // The highlights over `box`, in a child wider than it moved by transform: a moving background repaints every frame
 function stream(box: Span, area: Span, motion: Motion) {
   const { band, along, pace } = streamOf(box, area, motion);
@@ -206,7 +165,7 @@ function stream(box: Span, area: Span, motion: Motion) {
   // Placed by its edge, with no background-size: Chromium holds every tile in memory
   const before = across + (((along % across) + across) % across);
   return {
-    css: `position:absolute;top:0;bottom:0;left:${-before}px;width:calc(100% + ${before}px);background-image:${passing(band)}`,
+    css: `position:absolute;top:0;bottom:0;left:${-before}px;width:calc(100% + ${before}px);background-image:${highlights(band)}`,
     start: (element: HTMLElement) =>
       loop(
         element,
@@ -284,8 +243,6 @@ function shimmerShape(
   const id = `skullet-shape-${++shapes}`;
   const { width, height } = box;
   const size = { width, height };
-  const root = svgNode("svg", size);
-  root.style.cssText = "position:absolute;inset:0;display:block";
   const mask = svgNode("mask", {
     id,
     maskUnits: "userSpaceOnUse",
@@ -294,19 +251,26 @@ function shimmerShape(
     ...size,
   });
   mask.append(outline);
-  const drawn = svgNode("g", { mask: `url(#${id})` });
-  const base = svgNode("rect", size);
-  base.style.fill = BASE;
-  drawn.append(base);
-  root.append(mask, drawn);
+  const draw = (fill: string) => {
+    const root = svgNode("svg", size);
+    root.style.cssText = "position:absolute;inset:0;display:block";
+    const drawn = svgNode("g", { mask: `url(#${id})` });
+    const paint = svgNode("rect", size);
+    paint.style.fill = fill;
+    drawn.append(paint);
+    root.append(drawn);
+    return root;
+  };
+  const root = draw(BASE);
+  root.prepend(mask);
   element.replaceChildren(root);
 
   if (isStill(element, motion)) return;
   if (motion.animation === "pulse") return pulse(element, motion.duration);
 
   const { band, along, pace } = streamOf(box, area, motion);
-  const period = band * SPACING;
-  const tile = period / COS;
+  const { period, across: tile } = repeatOf(band);
+
   const gradient = svgNode("linearGradient", {
     id: `${id}-light`,
     gradientUnits: "userSpaceOnUse",
@@ -328,7 +292,7 @@ function shimmerShape(
     fill: `url(#${id}-light)`,
   });
   root.prepend(gradient);
-  drawn.append(light);
+  root.querySelector("g[mask]")!.append(light);
 
   const start = -(((along % tile) + tile) % tile);
   loop(
@@ -354,34 +318,167 @@ export function paceOf(element: Element): number | null {
 const shadow = (layer: HTMLElement) =>
   layer.shadowRoot ?? layer.attachShadow({ mode: "open" });
 
+const marked = (layer: Element, attribute: string): HTMLElement[] =>
+  layer.shadowRoot
+    ? [...layer.shadowRoot.querySelectorAll<HTMLElement>(`[${attribute}]`)]
+    : [];
+
 /** The rect elements drawn into `layer`. */
-export const rectsOf = (layer: Element): HTMLElement[] =>
-  layer.shadowRoot ? ([...layer.shadowRoot.children] as HTMLElement[]) : [];
+export const rectsOf = (layer: Element) => marked(layer, ATTR_RECT);
+
+/** The highlights moving over the rects in `layer`, apart from them. */
+export const lightsOf = (layer: Element) => marked(layer, ATTR_LIGHT);
+
+// A radius in px or %, which is all a path can work out; any other unit is the browser's to resolve
+function plainRadii(root: ShadowRoot, rects: SkeletonRect[]) {
+  const plain = new Map<string, string>();
+  let probe: HTMLElement | undefined;
+  for (const { radius } of rects) {
+    if (plain.has(radius) || /^[\d.\s/%px]*$/.test(radius)) continue;
+    if (!probe) root.append((probe = document.createElement("div")));
+    probe.style.borderRadius = radius;
+    plain.set(radius, getComputedStyle(probe).borderRadius);
+  }
+  probe?.remove();
+  return (radius: string) => plain.get(radius) ?? radius;
+}
+
+// Where the browser paints an edge: on a whole device pixel, which a path isn't moved to
+const snap = (value: number) =>
+  Math.round(value * devicePixelRatio) / devicePixelRatio;
+
+const round = (value: number) => Math.round(value * 100) / 100;
+
+const corners = (list: string, size: number) => {
+  const [a = "0", b = a, c = a, d = b] = list.trim().split(/\s+/);
+  return [a, b, c, d].map(
+    (value) =>
+      (parseFloat(value) || 0) * (value.endsWith("%") ? size / 100 : 1),
+  ) as [number, number, number, number];
+};
+
+// A rounded box as CSS draws it: corners that don't fit all scaled down together
+function outlineOf(
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+  radius: string,
+) {
+  const width = right - left;
+  const height = bottom - top;
+  const [across, down = across] = radius.split("/") as [string, string?];
+  const x = corners(across, width);
+  const y = corners(down, height);
+  const fit = Math.min(
+    1,
+    width / (x[0] + x[1]),
+    width / (x[2] + x[3]),
+    height / (y[0] + y[3]),
+    height / (y[1] + y[2]),
+  );
+  const turn = (i: 0 | 1 | 2 | 3, toX: number, toY: number) =>
+    `A${[x[i] * fit, y[i] * fit].map(round)} 0 0 1 ${[toX, toY].map(round)}`;
+  return (
+    `M${[left + x[0] * fit, top].map(round)}` +
+    `H${round(right - x[1] * fit)}${turn(1, right, top + y[1] * fit)}` +
+    `V${round(bottom - y[2] * fit)}${turn(2, right - x[2] * fit, bottom)}` +
+    `H${round(left + x[3] * fit)}${turn(3, left, bottom - y[3] * fit)}` +
+    `V${round(top + y[0] * fit)}${turn(0, left + x[0] * fit, top)}Z`
+  );
+}
+
+// One highlight clipped to every bone: a moving layer for each costs more than repainting them past a few hundred
+function light(
+  root: ShadowRoot,
+  old: HTMLElement | undefined,
+  running: Animation[],
+  rects: SkeletonRect[],
+  radiusOf: (radius: string) => string,
+  group: Span,
+  area: Span,
+  motion: Motion,
+) {
+  const edges = rects.map(({ x, y, width, height, radius }) => ({
+    left: snap(group.left + x),
+    top: snap(group.top + y),
+    right: snap(group.left + x + width),
+    bottom: snap(group.top + y + height),
+    radius: radiusOf(radius),
+  }));
+  const left = Math.min(...edges.map((edge) => edge.left));
+  const top = Math.min(...edges.map((edge) => edge.top));
+  const box = {
+    left,
+    top,
+    width: Math.max(...edges.map((edge) => edge.right)) - left,
+    height: Math.max(...edges.map((edge) => edge.bottom)) - top,
+  };
+  const path = edges
+    .map((edge) =>
+      outlineOf(
+        edge.left - left,
+        edge.top - top,
+        edge.right - left,
+        edge.bottom - top,
+        edge.radius,
+      ),
+    )
+    .join("");
+
+  let sheet = old;
+  if (!sheet) {
+    sheet = document.createElement("div");
+    sheet.setAttribute(ATTR_LIGHT, "");
+    sheet.append(document.createElement("div"));
+    root.append(sheet);
+  }
+  // Its overflow hidden too: a clip-path hides what's past it but still lets the page scroll there
+  sheet.style.cssText = `position:absolute;overflow:hidden;pointer-events:none;left:${left - group.left}px;top:${top - group.top}px;width:${box.width}px;height:${box.height}px;clip-path:path("${path}")`;
+
+  // From where it was first lit: drawn again on a page scrolled since, the highlight carries on
+  const from = Number((sheet.dataset.from ??= String(group.top)));
+  const { css, start } = stream(
+    { ...box, top: from + round(top - group.top) },
+    area,
+    motion,
+  );
+  const key = `${css}|${motion.duration}`;
+  if (sheet.dataset.motion === key) return;
+  const moving = sheet.firstElementChild as HTMLElement;
+  sheet.dataset.motion = key;
+  stop(moving, running);
+  moving.style.cssText = css;
+  start(moving);
+}
 
 /** Draws `rects` into `layer`, reusing the elements already there. */
 export function drawSkeleton(layer: HTMLElement, rects: SkeletonRect[]) {
   const root = shadow(layer);
+  const bones = rectsOf(layer);
+  const [sheet] = lightsOf(layer);
   // Everything is read before the first write: a read between bones lays the page out again for each
   const group = boxOf(layer);
   const page = pageWidth();
   const motion = motionOf(layer);
   const area = areaOf(group, page, motion);
+  const still = isStill(layer, motion);
+  const pulsing = !still && motion.animation === "pulse";
   const outlines = rects.map(
     ({ shape }, index) => shape && silhouetteOf(shape, `skullet-cut-${index}`),
   );
-  const running = rects.map((_, index) => {
-    const element = root.children[index];
-    return element ? animationsOf(element) : [];
-  });
+  const running = bones.map(animationsOf);
+  const lit = sheet ? animationsOf(sheet.firstElementChild!) : [];
+  const radiusOf = plainRadii(root, rects);
 
   rects.forEach((part, index) => {
-    let element = root.children[index] as HTMLElement | undefined;
+    let element = bones[index];
     if (!element) {
       element = document.createElement("div");
       element.setAttribute(ATTR_RECT, "");
       // Inline: no page stylesheet reaches into the shadow root
-      element.style.cssText = `position:absolute;display:block;pointer-events:none;background-color:${BASE};background-repeat:no-repeat`;
-      root.append(element);
+      element.style.cssText = `position:absolute;display:block;pointer-events:none`;
+      root.insertBefore(element, sheet ?? null);
     }
 
     Object.assign(element.style, {
@@ -392,10 +489,19 @@ export function drawSkeleton(layer: HTMLElement, rects: SkeletonRect[]) {
       borderRadius: part.radius,
     });
 
-    // Restarted only when its place, group, the page's width or the motion changes
+    // Redrawn only when its shape changes, or for a shape's light its place, group, the page's width or the motion
     const outline = outlines[index];
-    const key = `${outline?.outerHTML ?? ""}|${Math.round(group.left + part.x)}|${Math.round(part.y)}|${Math.round(part.height)}|${Math.round(group.left)}|${Math.round(group.width)}|${Math.round(group.height)}|${page}|${motion.animation}|${motion.duration}`;
-    if (element.dataset.motion !== key) {
+    const key = outline
+      ? `${outline.outerHTML}|${Math.round(group.left + part.x)}|${Math.round(part.y)}|${Math.round(part.height)}|${Math.round(group.left)}|${Math.round(group.width)}|${Math.round(group.height)}|${page}|${motion.animation}|${motion.duration}`
+      : pulsing
+        ? `pulse|${motion.duration}`
+        : "still";
+    if (element.dataset.motion === key) return;
+    element.dataset.motion = key;
+    stop(element, running[index] ?? []);
+    element.style.backgroundColor = outline ? "transparent" : BASE;
+    element.style.overflow = outline ? "hidden" : "";
+    if (outline) {
       const { width, height } = part;
       const box = {
         left: group.left + part.x,
@@ -403,19 +509,15 @@ export function drawSkeleton(layer: HTMLElement, rects: SkeletonRect[]) {
         width,
         height,
       };
-      element.dataset.motion = key;
-      stop(element, running[index]!);
-      element.style.backgroundColor = outline ? "transparent" : BASE;
-      element.style.overflow = outline ? "hidden" : "";
-      if (outline) {
-        element.style.backgroundImage = "";
-        shimmerShape(element, outline, box, area, motion);
-      } else {
-        element.replaceChildren();
-        shimmerBar(element, box, area, motion);
-      }
+      shimmerShape(element, outline, box, area, motion);
+    } else {
+      element.replaceChildren();
+      if (pulsing) pulse(element, motion.duration);
     }
   });
+  for (const extra of bones.slice(rects.length)) extra.remove();
 
-  while (root.children.length > rects.length) root.lastElementChild!.remove();
+  const bars = rects.filter((_, index) => !outlines[index]);
+  if (still || pulsing || !bars.length) sheet?.remove();
+  else light(root, sheet, lit, bars, radiusOf, group, area, motion);
 }

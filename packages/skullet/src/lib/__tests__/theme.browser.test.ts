@@ -28,6 +28,13 @@ function skeleton(
   return { root, bones: bonesIn(root) as HTMLElement[] };
 }
 
+// The light over a layer's bones, and what moves in it
+const lightOf = (bone: Element) =>
+  (bone.getRootNode() as ShadowRoot).querySelector<HTMLElement>(
+    "[skullet-light]",
+  )!;
+const movingIn = (bone: Element) =>
+  lightOf(bone).firstElementChild as HTMLElement;
 const animation = (element: Element) => element.getAnimations()[0];
 
 describe("animation", () => {
@@ -50,14 +57,20 @@ describe("animation", () => {
     expect(bones[0]!.getAnimations()).toHaveLength(0);
   });
 
-  // Keyframe positions are the tile's left edge, in the bone's own terms
+  // Where the tile's left edge is at each keyframe, in the bone's own terms
   const sweep = (bone: HTMLElement) => {
-    const frames = (animation(bone)!.effect as KeyframeEffect).getKeyframes();
-    return {
-      from: parseFloat(String(frames[0]!.backgroundPosition)),
-      to: parseFloat(String(frames[1]!.backgroundPosition)),
-      tile: parseFloat(bone.style.backgroundSize),
-    };
+    const moving = movingIn(bone);
+    const frames = (animation(moving)!.effect as KeyframeEffect).getKeyframes();
+    const light = lightOf(bone).getBoundingClientRect();
+    const box = bone.getBoundingClientRect();
+    const origin =
+      parseFloat(moving.style.left) -
+      (box.left - light.left) -
+      (box.top - light.top) * SLANT_TAN;
+    const at = (frame: ComputedKeyframe) =>
+      origin + new DOMMatrix(String(frame.transform)).m41;
+    const [from, to] = [at(frames[0]!), at(frames[1]!)];
+    return { from, to, tile: to - from };
   };
 
   // Where along the stream a bone starts, wrapped into one period
@@ -78,8 +91,6 @@ describe("animation", () => {
     // How far off one stream they are, either way round the period
     const off = (((phase(right) - phase(left) - apart) % tile) + tile) % tile;
     expect(Math.min(off, tile - off)).toBeCloseTo(0, 1);
-    // Each loop moves the stream on by exactly one period, so it repeats seamlessly
-    expect(sweep(left).to - sweep(left).from).toBeCloseTo(tile, 1);
   });
 
   it("runs each group's stream from its own corner with group-shimmer", () => {
@@ -95,21 +106,24 @@ describe("animation", () => {
 
   it("draws a diagonal stream of scrimmed highlights, each peaking at PEAK", () => {
     const { bones } = skeleton("");
-    const image = bones[0]!.style.backgroundImage;
-    expect(image).toMatch(/^repeating-linear-gradient\(110deg/);
+    const image = movingIn(bones[0]!).style.backgroundImage;
+    expect(image).toMatch(/^repeating-linear-gradient\(110deg in srgb/);
 
-    // Opacity at each stop, along one band
-    const alphas = [
+    // Opacity at each stop: one band, then the end of the gap before the next
+    const stops = [
       ...image.matchAll(/(\d+(?:\.\d+)?)%, transparent\) (\d+(?:\.\d+)?)px/g),
     ].map((match) => ({ alpha: Number(match[1]), at: Number(match[2]) }));
+    const alphas = stops.slice(0, -1);
     expect(alphas.length).toBeGreaterThan(20);
     const peak = alphas.reduce((a, b) => (b.alpha > a.alpha ? b : a));
     const first = alphas[0]!.at;
     const last = alphas.at(-1)!.at;
     expect((peak.at - first) / (last - first)).toBeCloseTo(PEAK, 2);
-    // Then a gap before the next band
-    const period = Number(image.match(/transparent ([\d.]+)px\)$/)![1]);
+    const period = stops.at(-1)!.at;
     expect(period).toBeGreaterThan(last);
+    // Each loop moves the stream on by exactly one period, so it repeats seamlessly
+    const { tile } = sweep(bones[0]!);
+    expect(tile * Math.cos((20 * Math.PI) / 180)).toBeCloseTo(period, 0);
   });
 
   it("lags the band for bones lower down, so the sweep is one diagonal", () => {
@@ -128,14 +142,9 @@ describe("animation", () => {
       const { bones } = skeleton(
         `--skullet-animation: group-shimmer; width: ${width}px`,
       );
-      const effect = animation(bones[0]!)!.effect as KeyframeEffect;
-      const [start, end] = effect.getKeyframes();
-      const travel =
-        parseFloat(String(end!.backgroundPosition)) -
-        parseFloat(String(start!.backgroundPosition));
-      return (
-        travel / (Number(effect.getTiming().duration) * end!.computedOffset)
-      );
+      const effect = animation(movingIn(bones[0]!))!.effect!;
+      const { from, to } = sweep(bones[0]!);
+      return (to - from) / Number(effect.getTiming().duration);
     };
     expect(pace(200)).toBeCloseTo(pace(600), 3);
   });
@@ -143,7 +152,11 @@ describe("animation", () => {
   it("takes each animation's own slow and fast", () => {
     const loop = (variables: string) => {
       const { bones } = skeleton(variables);
-      return Number(animation(bones[0]!)!.effect!.getTiming().duration);
+      const [running] = [
+        bones[0]!,
+        lightOf(bones[0]!)?.firstElementChild,
+      ].flatMap((element) => element?.getAnimations() ?? []);
+      return Number(running!.effect!.getTiming().duration);
     };
     expect(loop("--skullet-animation: pulse")).toBe(DURATIONS.pulse.slow);
     expect(loop("--skullet-animation: pulse; --skullet-speed: fast")).toBe(

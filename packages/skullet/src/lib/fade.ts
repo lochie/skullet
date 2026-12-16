@@ -22,7 +22,7 @@ import {
   type WipePlan,
 } from "./plan";
 import { revealSpec } from "./reveals";
-import { rectsOf, shimmer } from "./shimmer";
+import { lightsOf, rectsOf, shimmer } from "./shimmer";
 
 export { prefersReducedMotion };
 
@@ -381,13 +381,19 @@ function sequenceOut(element: HTMLElement, plan: SequencePlan) {
   ].filter((part) => !part.parentElement?.closest(`[${ATTR_OWN}]`));
   for (const part of own) part.style.visibility = "visible";
 
-  const bones = [
-    ...[...element.querySelectorAll(`[${ATTR_LAYER}]`)].flatMap(rectsOf),
-    ...own,
-  ];
+  const layers = [...element.querySelectorAll(`[${ATTR_LAYER}]`)];
+  const bones = [...layers.flatMap(rectsOf), ...own];
   const timed = bones.map(
     (bone) => [bone, plan.boneDelay(bone.getBoundingClientRect())] as const,
   );
+  // One over every bone, so it goes as the first ones do
+  for (const light of layers.flatMap(lightsOf)) {
+    light.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: plan.duration,
+      easing: "ease",
+      fill: "forwards",
+    });
+  }
   return Promise.all(
     timed.map(([bone, delay]) => {
       if (delay === null) {
