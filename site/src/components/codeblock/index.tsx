@@ -9,6 +9,7 @@ import styles from "./styles.module.scss";
 import { TextMorph } from "torph/react";
 
 const PLUGINS = [highlight()];
+const MAX_LINES = 14; // Any more scroll, under a fade
 
 const Tokens = ({ code }: { code: string }) =>
   tokenize(code).map(({ string, kind }, i) =>
@@ -55,8 +56,13 @@ export const CodeBlock = ({
     return () => window.clearTimeout(timeout);
   }, [isCopied]);
 
+  const lines = code.split("\n");
   return (
-    <div className={styles.container}>
+    <div
+      className={styles.container}
+      data-long={lines.length > MAX_LINES || undefined}
+      style={{ "--first": lines[0].length } as React.CSSProperties}
+    >
       <button
         className={styles.copy}
         onClick={() => {
