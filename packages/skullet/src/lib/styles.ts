@@ -20,6 +20,8 @@ import {
 
 const media = MEDIA_TAGS.join(", ");
 const text = TEXT_TAGS.join(", ");
+// The inner :is() looks spare, but WebKit ignores a descendant selector straight inside :not() in @scope
+const emptyText = `:scope :is(${text}):empty:not(:is(svg *, [${ATTR_IGNORE}], [${ATTR_IGNORE}] *))`;
 
 /** The whole stylesheet, for rendering into a page yourself. */
 export const SKULLET_CSS = `
@@ -82,9 +84,13 @@ skullet-reveal[loading]:not(:defined) {
   }
 
   /* A line to measure in empty text; content only, never a size, or a dot-sized span would grow round it */
-  /* The inner :is() looks spare, but WebKit ignores a descendant selector straight inside :not() in @scope */
-  :scope :is(${text}):empty:not(:is(svg *, [aria-hidden="true"], [${ATTR_BLOCK}], [${ATTR_IGNORE}], [${ATTR_IGNORE}] *))::before {
+  ${emptyText}::before {
     content: "000000";
+  }
+
+  /* That line gives a decorative dot a baseline it won't have once loaded; layout containment takes it away */
+  ${emptyText}:is([aria-hidden="true"], [${ATTR_BLOCK}]) {
+    contain: layout;
   }
 
   /* Leaves are drawn by bones, so their own paint never shows; visibility, as measuring reads it */
