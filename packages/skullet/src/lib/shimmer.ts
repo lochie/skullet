@@ -109,13 +109,14 @@ function reap() {
 function loop(
   element: Element,
   keyframes: Keyframe[],
-  options: KeyframeAnimationOptions,
+  duration: number,
+  startTime = 0,
 ) {
   const animation = element.animate(keyframes, {
-    ...options,
+    duration,
     iterations: Infinity,
   });
-  animation.startTime = 0;
+  animation.startTime = startTime;
   loops.set(element, animation);
   reaper ??= setTimeout(reap, REAP_EVERY);
 }
@@ -133,14 +134,19 @@ function pulse(element: HTMLElement, duration: number) {
       { opacity: PULSE_LOW, easing: "ease-in-out" },
       { opacity: 1 },
     ],
-    { duration },
+    duration,
   );
 }
 
-// Left on the page, top in the viewport
+// On the page, not in the viewport: drawn at any scroll, every bone agrees on where the highlight is
 const boxOf = (element: Element): Span => {
   const { left, top, width, height } = element.getBoundingClientRect();
-  return { left: left + scrollX, top, width, height };
+  return {
+    left: left + scrollX,
+    top: Math.round(top + scrollY),
+    width,
+    height,
+  };
 };
 
 const pageWidth = () => document.documentElement.clientWidth || innerWidth;
@@ -178,7 +184,7 @@ function stream(box: Span, area: Span, motion: Motion) {
           { transform: "translateX(0)" },
           { transform: `translateX(${ACROSS}px)` },
         ],
-        { duration: ACROSS * pace },
+        ACROSS * pace,
       ),
   };
 }
@@ -279,10 +285,13 @@ function shimmerShape(
     const lit = draw(HIGHLIGHT);
     element.append(lit);
     const centre = along + width / 2 + (height / 2) * SLANT_TAN;
-    loop(lit, passing(band), {
-      duration: ACROSS * pace,
-      iterationStart: 1 - ((((centre / ACROSS) % 1) + 1) % 1),
-    });
+    // Offset here, not by iterationStart: Safari ignores that when fading, and lights every icon at once
+    loop(
+      lit,
+      passing(band),
+      ACROSS * pace,
+      (centre % ACROSS) * pace - ACROSS * pace,
+    );
     return;
   }
 
@@ -316,7 +325,7 @@ function shimmerShape(
       { transform: `translateX(${start}px)` },
       { transform: `translateX(${start + ACROSS}px)` },
     ],
-    { duration: ACROSS * pace },
+    ACROSS * pace,
   );
 }
 
@@ -451,10 +460,8 @@ function light(
   // Its overflow hidden too: a clip-path hides what's past it but still lets the page scroll there
   sheet.style.cssText = `position:absolute;overflow:hidden;pointer-events:none;left:${left - group.left}px;top:${top - group.top}px;width:${box.width}px;height:${box.height}px;clip-path:path("${path}")`;
 
-  // From where it was first lit: drawn again on a page scrolled since, the highlight carries on
-  const from = Number((sheet.dataset.from ??= String(group.top)));
   const { css, start } = stream(
-    { ...box, top: from + round(top - group.top) },
+    { ...box, top: group.top + round(top - group.top) },
     area,
     motion,
   );
@@ -507,7 +514,7 @@ export function drawSkeleton(layer: HTMLElement, rects: SkeletonRect[]) {
     // Redrawn only when its shape changes, or for a shape's light its place, group, the page's width or the motion
     const outline = outlines[index];
     const key = outline
-      ? `${outline.outerHTML}|${Math.round(group.left + part.x)}|${Math.round(part.y)}|${Math.round(part.height)}|${Math.round(group.left)}|${Math.round(group.width)}|${Math.round(group.height)}|${page}|${motion.animation}|${motion.duration}`
+      ? `${outline.outerHTML}|${Math.round(group.left + part.x)}|${Math.round(part.y)}|${Math.round(part.height)}|${Math.round(group.left)}|${group.top}|${Math.round(group.width)}|${Math.round(group.height)}|${page}|${motion.animation}|${motion.duration}`
       : pulsing
         ? `pulse|${motion.duration}`
         : "still";

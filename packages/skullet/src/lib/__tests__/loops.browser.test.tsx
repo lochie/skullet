@@ -118,14 +118,15 @@ describe("looping animations", () => {
     content.innerHTML = markup;
     const rects = measureSkeleton(content, layer);
     drawSkeleton(layer, rects);
+    const started = running().map((loop) => loop.startTime);
 
     layer.remove();
     await allStop();
 
     document.body.prepend(layer);
     drawSkeleton(layer, rects);
-    expect(running()).toHaveLength(1);
-    expect(running().every((loop) => loop.startTime === 0)).toBe(true);
+    expect(running().map((loop) => loop.startTime)).toEqual(started);
+    expect(started).toHaveLength(1);
   });
 
   it("stop on bones dropped by a re-measure, and only those", async () => {

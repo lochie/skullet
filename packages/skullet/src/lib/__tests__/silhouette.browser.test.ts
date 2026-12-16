@@ -137,7 +137,8 @@ describe("an svg's skeleton", () => {
     );
     const [light, ...more] = lightOn(bone);
     expect(more).toHaveLength(0);
-    expect(light!.startTime).toBe(0);
+    // Safari ignores iterationStart when it runs a fade itself, which no computed style shows
+    expect(light!.effect!.getTiming().iterationStart).toBe(0);
     expect(keyframesOf(light!).every((frame) => !frame.transform)).toBe(true);
 
     // The band's own brightness there, from the tile a line of text beside it would be lit by
@@ -147,9 +148,10 @@ describe("an svg's skeleton", () => {
     const period = 800;
     const along = left + 12 + (top + 12) * SLANT_TAN;
     const { duration } = light!.effect!.getTiming();
+    const started = Number(light!.startTime);
     light!.pause();
     for (let step = 0; step < 1; step += 0.04) {
-      light!.currentTime = step * Number(duration);
+      light!.currentTime = step * Number(duration) - started;
       const at = along * SLANT_COS - step * period;
       const over = (((at % period) + period) % period) / band;
       const lit =
@@ -169,6 +171,42 @@ describe("an svg's skeleton", () => {
     );
     const [light] = lightOn(bone);
     expect(keyframesOf(light!).every((frame) => frame.transform)).toBe(true);
+  });
+
+  it("keeps shapes and text in one sweep, drawn or redrawn on a scrolled page", () => {
+    const html = `<svg viewBox="0 0 24 24" width="64" height="64"><circle cx="12" cy="12" r="9"/></svg><svg ${STROKED}><circle cx="12" cy="12" r="9"/></svg><p>Text</p>`;
+    const spacer = document.createElement("div");
+    spacer.style.height = "5000px";
+    // Each light's place in its sweep
+    const sweepOf = (layer: ParentNode) =>
+      [...layer.querySelectorAll("*")].flatMap((node) =>
+        node
+          .getAnimations()
+          .map((loop) => [
+            (node as HTMLElement).style.left,
+            keyframesOf(loop)[0]!.transform,
+            loop.startTime,
+          ]),
+      );
+
+    const first = draw(html);
+    document.body.append(spacer);
+    const layer = first.bone.getRootNode() as ShadowRoot;
+    const sweep = sweepOf(layer);
+    expect(sweep).toHaveLength(3);
+
+    scrollTo(0, 250);
+    first.content.style.paddingBottom = "20px";
+    first.redraw();
+    expect(sweepOf(layer)).toEqual(sweep);
+
+    first.content.parentElement!.remove();
+    const second = draw(html);
+    document.body.prepend(second.content.parentElement!);
+    scrollTo(0, 250);
+    second.redraw();
+    expect(sweepOf(second.bone.getRootNode() as ShadowRoot)).toEqual(sweep);
+    scrollTo(0, 0);
   });
 
   const cut = (bone: Element) =>
