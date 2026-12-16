@@ -83,6 +83,16 @@ describe("<skullet-reveal>", () => {
     expect(reveal.textContent).toContain("General Kenobi");
   });
 
+  it("keeps its sample when load() is called before it's on the page", () => {
+    const reveal = document.createElement("skullet-reveal");
+    reveal.style.width = "300px";
+    reveal.innerHTML = `<p>Hello there, a line of text</p>`;
+    reveal.load();
+    document.body.append(reveal);
+    expect(reveal.textContent).toContain("Hello there");
+    expect(bonesIn(reveal).length).toBeGreaterThan(0);
+  });
+
   it('stores nothing with remember="false"', async () => {
     const reveal = document.createElement("skullet-reveal");
     reveal.setAttribute("remember", "false");

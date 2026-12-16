@@ -38,7 +38,7 @@ export class SkulletReveal extends Base {
   load(content?: Node | string) {
     this.setAttribute("loading", "");
     if (this.reveal) this.reveal.load(content);
-    else this.replaceChildren(content ?? "");
+    else if (content) this.replaceChildren(content);
   }
 
   show(content: Node | string) {
