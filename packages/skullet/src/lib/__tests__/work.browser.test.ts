@@ -3,10 +3,9 @@ import { bonesIn } from "@skullet/test-cases";
 import { Ghost } from "../ghost";
 import { measureSkeleton } from "../measure";
 
-const FONT = new URL(
-  "../../../../../site/src/fonts/OpenRunde-Bold.woff2",
-  import.meta.url,
-).href;
+// A URL of its own each time: Firefox draws with a font any test has loaded at once
+const lateFont = () =>
+  `${new URL("../../../../../site/src/fonts/OpenRunde-Bold.woff2", import.meta.url).href}?${crypto.randomUUID()}`;
 
 const ghosts: Ghost[] = [];
 const frames = async (count = 4) => {
@@ -96,12 +95,13 @@ it("measures again when the page moves it or its theme changes as it goes up", a
 it("measures again once a font it's the first to use has loaded, with no change to its size", async () => {
   await document.fonts.ready;
   const style = document.head.appendChild(document.createElement("style"));
-  style.textContent = `@font-face { font-family: Late; src: url("${FONT}") }`;
+  style.textContent = `@font-face { font-family: Late; src: url("${lateFont()}") }`;
   const { root } = skeleton(
     `<p style="margin: 0; font-family: Late, monospace">Late text</p>`,
     "width: 300px; height: 80px",
   );
   const [before] = widths(root);
+  expect([...document.fonts].at(-1)!.status).toBe("loading");
   await document.fonts.ready;
   await frames();
   style.remove();
