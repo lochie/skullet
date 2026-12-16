@@ -1067,6 +1067,10 @@ await screen.findByRole("heading", { name: "Ada Lovelace" });`}
           painted boxes such as buttons and chips are measured whole.
         </li>
         <li>
+          <strong>Icons as themselves.</strong> Most inline SVGs are drawn in
+          their own shape, not as a box around them.
+        </li>
+        <li>
           <strong>Heights from the font.</strong> A line box is taller than its
           letters, so each bar is trimmed to the font’s own metrics, read once
           per font with canvas <code>measureText</code>: ascender to descender
@@ -1074,9 +1078,9 @@ await screen.findByRole("heading", { name: "Ada Lovelace" });`}
         </li>
         <li>
           <strong>Drawn on top.</strong> The bars are absolutely positioned over
-          the unseen content, in a shadow root the page’s CSS can’t reach. Every
-          bar shares one shimmer, timed by the document clock and its place on
-          the page.
+          the unseen content, in a shadow root the page’s CSS can’t reach. A
+          light passes over the bars, moved by the browser’s compositor so they
+          never repaint, and timed so separate skeletons stay in step.
         </li>
         <li>
           <strong>Kept current.</strong> A <code>ResizeObserver</code>, a{" "}
@@ -1091,7 +1095,9 @@ await screen.findByRole("heading", { name: "Ada Lovelace" });`}
         remembered from an earlier visit, then your{" "}
         <span style={{ whiteSpace: "nowrap" }}>
           <code>sample</code>.
-        </span>
+        </span>{" "}
+        A shape kept between visits holds the layout and rough text widths,
+        never your text, links or labels, except any your CSS selects by.
       </p>
     </Section>
 
