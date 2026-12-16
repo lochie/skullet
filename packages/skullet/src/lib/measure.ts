@@ -304,23 +304,42 @@ const countLabels = (element: Element) => {
 
   const reach =
     (parseFloat(getComputedStyle(element).fontSize) || 16) * LINE_GAP;
-  const beside = (a: DOMRect, b: DOMRect) =>
-    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) >=
-      Math.min(a.height, b.height) / 2 &&
-    Math.max(a.left, b.left) - Math.min(a.right, b.right) <= reach;
+  // Read once each: a DOMRect's sides are getters, and every one is compared with its neighbours
+  const rects = pieces
+    .flatMap((piece, i) =>
+      piece.map(({ left, right, top, bottom, height }) => ({
+        left,
+        right,
+        top,
+        bottom,
+        height,
+        i,
+      })),
+    )
+    .sort((a, b) => a.top - b.top);
 
   // Pieces joined into labels: each starts as its own, and merges with any beside it
   const label = pieces.map((_, i) => i);
   const find = (i: number): number =>
     label[i] === i ? i : (label[i] = find(label[i]!));
-  for (let i = 0; i < pieces.length; i++) {
-    for (let j = i + 1; j < pieces.length; j++) {
-      if (pieces[i]!.some((a) => pieces[j]!.some((b) => beside(a, b)))) {
-        label[find(j)] = find(i);
+  let labels = pieces.length;
+  rects.forEach((a, at) => {
+    // From the top down, so what's beside this starts before it ends
+    for (let next = at + 1; next < rects.length; next++) {
+      const b = rects[next]!;
+      if (b.top > a.bottom) break;
+      if (
+        Math.min(a.bottom, b.bottom) - b.top >=
+          Math.min(a.height, b.height) / 2 &&
+        Math.max(a.left, b.left) - Math.min(a.right, b.right) <= reach &&
+        find(a.i) !== find(b.i)
+      ) {
+        label[find(b.i)] = find(a.i);
+        labels--;
       }
     }
-  }
-  return new Set(pieces.map((_, i) => find(i))).size;
+  });
+  return labels;
 };
 
 // A painted box around one label (a button, a chip) fills as a block, a card keeps its surface
