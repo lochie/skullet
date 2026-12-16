@@ -3,6 +3,7 @@ import {
   ATTR_BLOCK,
   ATTR_LAYER,
   ATTR_COVERED,
+  ATTR_EXITING,
   ATTR_GHOST,
   ATTR_INACTIVE,
   ATTR_IGNORE,
@@ -46,6 +47,13 @@ skullet-reveal[loading]:not(:defined) {
 
 [${ATTR_PANE}] {
   display: block;
+}
+
+/* Out of flow, a pane holds in its content's top margin: this one meets it and cancels it */
+[${ATTR_EXITING}]::before {
+  content: "";
+  display: block;
+  margin-top: var(--skullet-lead, 0);
 }
 
 [${ATTR_LOADING}] {

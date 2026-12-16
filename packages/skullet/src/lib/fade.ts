@@ -241,7 +241,46 @@ export type PaneBox = {
   left: number;
   width: number;
   height: number;
+  /** Undoes the margin its content had let out above it, which it holds in once out of flow. */
+  lead: number;
 };
+
+/** The top margins of `parent`'s first boxes that meet at `top`, into `margins`; whether a box ended the run. */
+function meeting(parent: Element, top: number, margins: number[]): boolean {
+  for (const node of parent.childNodes) {
+    if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
+      return true;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+    const element = node as Element;
+    const { display, position, float, marginTop, marginBottom } =
+      getComputedStyle(element);
+    if (display === "none" || float !== "none") continue;
+    if (position === "absolute" || position === "fixed") continue;
+    if (display === "contents") {
+      if (meeting(element, top, margins)) return true;
+      continue;
+    }
+    if (/^(inline|table-)/.test(display)) return true;
+    const rect = element.getBoundingClientRect();
+    // Pushed down by its margin, or its parent's padding: held in already
+    if (Math.abs(rect.top - top) > 0.1) return true;
+    margins.push(parseFloat(marginTop) || 0);
+    if (meeting(element, top, margins) || rect.height) return true;
+    // Empty, so its margins meet each other and the next box's
+    margins.push(parseFloat(marginBottom) || 0);
+  }
+  return false;
+}
+
+function leadOf(element: Element, top: number) {
+  const margins = [0];
+  meeting(element, top, margins);
+  const up = Math.min(...margins);
+  const down = Math.max(...margins);
+  // Margins that meet come to the largest plus the most negative, so this one brings them to nothing
+  return up + down < 0 ? -up : -down;
+}
 
 /** Measures `element` for `fadeOut`: before its replacement is inserted, or scroll anchoring moves the page. */
 export function boxOf(element: HTMLElement): PaneBox {
@@ -254,6 +293,7 @@ export function boxOf(element: HTMLElement): PaneBox {
     left: rect.left - origin.left - parent.clientLeft,
     width: rect.width,
     height: rect.height,
+    lead: leadOf(element, rect.top),
   };
 }
 
@@ -269,6 +309,7 @@ function popOut(element: HTMLElement, box = boxOf(element)) {
     boxSizing: "border-box",
     pointerEvents: "none",
   });
+  element.style.setProperty("--skullet-lead", `${box.lead}px`);
   element.inert = true;
   element.setAttribute(ATTR_EXITING, "");
   return box;
