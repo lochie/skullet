@@ -34,7 +34,7 @@ export const Homepage = () => {
             </header>
             <div className={styles.nav}>
               <Nav />
-              <CodeBlock code="npm i skullet" />
+              <CodeBlock code="npm i skullet" lang="bash" />
             </div>
           </div>
         </Skeleton>

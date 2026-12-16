@@ -2,7 +2,8 @@ import { ATTR_REVEAL } from "./constants";
 import { debugging, reportReveal } from "./debug";
 import { isDev, sampleFrom, warnOnce } from "./dev";
 import { takeLoadingSize } from "./ghost";
-import { rememberShape, trackShape } from "./shapes";
+import { changesSkeleton } from "./measure";
+import { forgetShape, rememberShape, trackShape } from "./shapes";
 import { autoKey } from "./snapshot";
 
 export type MemoryOptions = {
@@ -13,6 +14,8 @@ export type MemoryOptions = {
   rendered?: boolean;
   /** A `sample` was passed. */
   sample?: boolean;
+  /** `false` remembers nothing. */
+  remember?: boolean;
 };
 
 const SAVE_DELAY = 250;
@@ -30,6 +33,7 @@ export class Memory {
     private options: MemoryOptions = {},
   ) {
     this.key = options.id ?? autoKey(element);
+    if (options.remember === false && this.key) forgetShape(this.key);
     this.untrack = this.key
       ? trackShape(this.key, () => this.save())
       : () => {};
@@ -37,7 +41,9 @@ export class Memory {
     if (isDev || debugging(element)) this.check();
     this.save();
 
-    this.mutations = new MutationObserver(this.schedule);
+    this.mutations = new MutationObserver((records) => {
+      if (changesSkeleton(element, records)) this.schedule();
+    });
     this.mutations.observe(element, {
       childList: true,
       subtree: true,
@@ -59,7 +65,12 @@ export class Memory {
 
   save() {
     clearTimeout(this.timer);
-    if (this.key && this.element.isConnected && this.element.offsetHeight) {
+    if (
+      this.options.remember !== false &&
+      this.key &&
+      this.element.isConnected &&
+      this.element.offsetHeight
+    ) {
       rememberShape(this.key, this.element);
     }
   }

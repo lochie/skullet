@@ -2,6 +2,7 @@ import { ATTR_RECT, BASE, DURATIONS, HIGHLIGHT } from "./constants";
 import type { SkulletAnimation, SkulletSpeed } from "./theme";
 import { animationsOf, prefersReducedMotion } from "./motion";
 import type { SkeletonRect } from "./measure";
+import { silhouetteOf, svgNode } from "./silhouette";
 
 const SWEEP = 0.7; // of a duration a sweep takes at the reference width — sweeps run back to back, so this sets the pace
 const REFERENCE_WIDTH = 1280; // A shimmer's duration is one loop across this; any other width keeps its pace
@@ -52,17 +53,27 @@ export const STEPS = 12; // stops per ramp — enough for an eased curve to read
 // Every gradient ramps on this (a scrim), so no stop shows as a hard line
 export const ease = (t: number) => (1 - Math.cos(Math.PI * t)) / 2;
 
+// Each stop's place across the band and how much of the highlight it shows
+const STOPS: [at: number, alpha: number][] = [
+  ...Array.from({ length: STEPS + 1 }, (_, i): [number, number] => [
+    (i / STEPS) * PEAK,
+    ease(i / STEPS),
+  ]),
+  ...Array.from({ length: STEPS }, (_, i): [number, number] => [
+    PEAK + ((i + 1) / STEPS) * (1 - PEAK),
+    ease(1 - (i + 1) / STEPS),
+  ]),
+];
+
+const highlight = (alpha: number) =>
+  `color-mix(in srgb, ${HIGHLIGHT} ${(alpha * 100).toFixed(1)}%, transparent)`;
+
 /** Highlights `SPACING` band-widths apart, in px from the box's corner, so every rect draws the same stream. */
 function highlights(band: number) {
   const period = band * SPACING;
-  const stop = (at: number, alpha: number) =>
-    `color-mix(in srgb, ${HIGHLIGHT} ${(alpha * 100).toFixed(1)}%, transparent) ${(at * band).toFixed(2)}px`;
-  const stops: string[] = [];
-  for (let i = 0; i <= STEPS; i++)
-    stops.push(stop((i / STEPS) * PEAK, ease(i / STEPS)));
-  for (let i = 1; i <= STEPS; i++) {
-    stops.push(stop(PEAK + (i / STEPS) * (1 - PEAK), ease(1 - i / STEPS)));
-  }
+  const stops = STOPS.map(
+    ([at, alpha]) => `${highlight(alpha)} ${(at * band).toFixed(2)}px`,
+  );
 
   return {
     // Across, the stream repeats every `period` along the slant
@@ -101,32 +112,20 @@ function loop(
   reaper ??= setTimeout(reap, REAP_EVERY);
 }
 
-/** Animates `element` as its slice of one sweep, on the document clock, so however late it mounts it joins the sweep under way. */
-export function shimmer(
-  element: HTMLElement,
-  group?: Span,
-  motion: Motion = motionOf(element),
-) {
-  for (const animation of animationsOf(element)) animation.cancel();
-  loops.delete(element);
-  element.style.backgroundImage = "";
-  element.style.backgroundRepeat = "";
-  if (prefersReducedMotion() || typeof element.animate !== "function") return;
-  if (motion.animation === "none") return;
+function pulse(element: HTMLElement, duration: number) {
+  loop(
+    element,
+    [
+      { opacity: 1, easing: "ease-in-out" },
+      { opacity: PULSE_LOW, easing: "ease-in-out" },
+      { opacity: 1 },
+    ],
+    { duration },
+  );
+}
 
-  if (motion.animation === "pulse") {
-    loop(
-      element,
-      [
-        { opacity: 1, easing: "ease-in-out" },
-        { opacity: PULSE_LOW, easing: "ease-in-out" },
-        { opacity: 1 },
-      ],
-      { duration: motion.duration },
-    );
-    return;
-  }
-
+// The band sweeping `element`, and how far along the stream of them it sits
+function streamOf(element: Element, group: Span | undefined, motion: Motion) {
   const rect = element.getBoundingClientRect();
   const x = rect.left + scrollX;
   const area: Span =
@@ -143,13 +142,35 @@ export function shimmer(
           width: document.documentElement.clientWidth || innerWidth,
           height: innerHeight,
         };
-  const band = Math.min(Math.max(area.width * 0.4, 80), MAX_BAND);
-  const { width: tile, image } = highlights(band);
+  return {
+    band: Math.min(Math.max(area.width * 0.4, 80), MAX_BAND),
+    // Further right, and lower down the slant, is further along it
+    along: x - area.left + (rect.top - area.top) * SLANT_TAN,
+    // One pace on any screen, as a sweep across the reference width took
+    pace: (motion.duration * SWEEP) / (REFERENCE_WIDTH + MAX_BAND),
+  };
+}
 
-  // Where this bone sits in the area's one stream: further right, and lower down the slant, is further along it
-  const along = x - area.left + (rect.top - area.top) * SLANT_TAN;
-  // One pace on any screen, as a sweep across the reference width took
-  const pace = (motion.duration * SWEEP) / (REFERENCE_WIDTH + MAX_BAND);
+const isStill = (element: Element, motion: Motion) =>
+  prefersReducedMotion() ||
+  typeof element.animate !== "function" ||
+  motion.animation === "none";
+
+/** Animates `element` as its slice of one sweep, on the document clock, so however late it mounts it joins the sweep under way. */
+export function shimmer(
+  element: HTMLElement,
+  group?: Span,
+  motion: Motion = motionOf(element),
+) {
+  for (const animation of animationsOf(element)) animation.cancel();
+  loops.delete(element);
+  element.style.backgroundImage = "";
+  element.style.backgroundRepeat = "";
+  if (isStill(element, motion)) return;
+  if (motion.animation === "pulse") return pulse(element, motion.duration);
+
+  const { band, along, pace } = streamOf(element, group, motion);
+  const { width: tile, image } = highlights(band);
 
   element.style.backgroundImage = image;
   element.style.backgroundSize = `${tile}px 100%`;
@@ -162,6 +183,75 @@ export function shimmer(
     ],
     { duration: tile * pace },
   );
+}
+
+let shapes = 0;
+
+/** `shimmer` for a bone in the shape of an svg: masked inside an svg, as Safari takes no svg mask on an element. */
+function shimmerShape(
+  element: HTMLElement,
+  outline: SVGElement,
+  { width, height }: SkeletonRect,
+  group: Span,
+  motion: Motion,
+) {
+  for (const animation of animationsOf(element)) animation.cancel();
+  const id = `skullet-shape-${++shapes}`;
+  const size = { width, height };
+  const root = svgNode("svg", size);
+  root.style.cssText = "position:absolute;inset:0;display:block";
+  const mask = svgNode("mask", {
+    id,
+    maskUnits: "userSpaceOnUse",
+    x: 0,
+    y: 0,
+    ...size,
+  });
+  mask.append(outline);
+  const drawn = svgNode("g", { mask: `url(#${id})` });
+  const base = svgNode("rect", size);
+  base.style.fill = BASE;
+  drawn.append(base);
+  root.append(mask, drawn);
+  element.replaceChildren(root);
+
+  if (isStill(element, motion)) return;
+  if (motion.animation === "pulse") return pulse(element, motion.duration);
+
+  const { band, along, pace } = streamOf(element, group, motion);
+  const period = band * SPACING;
+  const tile = period / COS;
+  const gradient = svgNode("linearGradient", {
+    id: `${id}-light`,
+    gradientUnits: "userSpaceOnUse",
+    spreadMethod: "repeat",
+    x1: 0,
+    y1: 0,
+    x2: period * COS,
+    y2: period * SIN,
+  });
+  for (const [at, alpha] of [...STOPS, [SPACING, 0] as const]) {
+    const stop = svgNode("stop", { offset: at / SPACING });
+    stop.style.stopColor = highlight(alpha);
+    gradient.append(stop);
+  }
+  const light = svgNode("rect", {
+    x: -tile,
+    width: width + tile * 2,
+    height,
+    fill: `url(#${id}-light)`,
+  });
+  root.prepend(gradient);
+  drawn.append(light);
+
+  const start = -(((along % tile) + tile) % tile);
+  light.animate(
+    [
+      { transform: `translateX(${start}px)` },
+      { transform: `translateX(${start + tile}px)` },
+    ],
+    { duration: tile * pace, iterations: Infinity },
+  ).startTime = 0;
 }
 
 /** ms per px of the band in `element`'s shimmer; null when it has no band. */
@@ -213,10 +303,19 @@ export function drawSkeleton(layer: HTMLElement, rects: SkeletonRect[]) {
     });
 
     // Restarted only when its place, group, the page's width or the motion changes
-    const key = `${Math.round(group.left + part.x)}|${Math.round(part.y)}|${Math.round(part.height)}|${Math.round(group.left)}|${Math.round(group.width)}|${Math.round(group.height)}|${document.documentElement.clientWidth}|${motion.animation}|${motion.duration}`;
+    const outline = part.shape ? silhouetteOf(part.shape) : null;
+    const key = `${outline?.outerHTML ?? ""}|${Math.round(group.left + part.x)}|${Math.round(part.y)}|${Math.round(part.height)}|${Math.round(group.left)}|${Math.round(group.width)}|${Math.round(group.height)}|${document.documentElement.clientWidth}|${motion.animation}|${motion.duration}`;
     if (element.dataset.motion !== key) {
       element.dataset.motion = key;
-      shimmer(element, group, motion);
+      element.style.backgroundColor = outline ? "transparent" : BASE;
+      element.style.overflow = outline ? "hidden" : "";
+      if (outline) {
+        element.style.backgroundImage = "";
+        shimmerShape(element, outline, part, group, motion);
+      } else {
+        element.replaceChildren();
+        shimmer(element, group, motion);
+      }
     }
   });
 

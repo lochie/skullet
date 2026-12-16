@@ -45,9 +45,13 @@ function boot(script: Element | null) {
     );
 
   const draw = () => {
-    if (!layer.isConnected || root[GHOSTED]) return observer.disconnect();
-    // Streamed HTML is parsed into a hidden container first: nothing to measure until it's moved into place
-    if (!ghost.getClientRects().length) return;
+    if (!layer.isConnected || root[GHOSTED]) {
+      // Ghost drops the cover when it takes over; a skeleton gone before then has nothing else to drop it
+      root[UNCOVER]?.();
+      return observer.disconnect();
+    }
+    // Streamed HTML is parsed into a hidden container first; a hidden skeleton can also leave with no callback
+    if (!ghost.getClientRects().length) return cover(new Set());
     drawSkeleton(
       layer,
       measureSkeleton(ghost, layer, { mark: false, onCovered: cover }),

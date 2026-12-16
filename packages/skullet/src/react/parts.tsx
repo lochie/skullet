@@ -51,8 +51,8 @@ type WithOwnSkeleton = {
 };
 
 // Only reaches elements passed as children, not what a component renders internally
-const swapOwnSkeletons = (node: React.ReactNode): React.ReactNode =>
-  React.Children.map(node, (child) => {
+const swapOwnSkeletons = (node: React.ReactNode): React.ReactNode => {
+  const swapped = React.Children.map(node, (child) => {
     if (!React.isValidElement<{ children?: React.ReactNode }>(child)) {
       return child;
     }
@@ -76,6 +76,9 @@ const swapOwnSkeletons = (node: React.ReactNode): React.ReactNode =>
 
     return child;
   });
+  // A lone element stays one, not an array of one, which single-child components like Radix `Slot` reject
+  return React.isValidElement(node) ? swapped?.[0] : swapped;
+};
 
 const subscribe = () => () => {};
 
@@ -92,6 +95,7 @@ type LoadingProps = {
   id?: string;
   exact: boolean;
   refetch?: boolean;
+  remember?: boolean;
   /** Read to screen readers in the skeleton's place. */
   label?: string;
 };
@@ -101,6 +105,7 @@ export const Loading = ({
   id,
   exact,
   refetch,
+  remember,
   label,
 }: LoadingProps) => {
   const ref = React.useRef<HTMLDivElement>(null);
@@ -117,9 +122,9 @@ export const Loading = ({
 
   useIsomorphicLayoutEffect(() => {
     if (!ref.current) return;
-    const ghost = new Ghost(ref.current, { id, exact, refetch });
+    const ghost = new Ghost(ref.current, { id, exact, refetch, remember });
     return () => ghost.destroy();
-  }, [id, exact, refetch]);
+  }, [id, exact, refetch, remember]);
 
   // Snapshot and bones are Ghost's to fill, never React's
   return (

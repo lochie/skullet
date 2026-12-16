@@ -1,5 +1,4 @@
 import { Button } from "@/components/button";
-import { TextMorph } from "torph/react";
 import { useState } from "react";
 import styles from "./install.module.scss";
 import { useWebHaptics } from "web-haptics/react";
@@ -61,9 +60,7 @@ ${framework.example}`;
         ))}
       </div>
 
-      <CodeBlock code={codeExample}>
-        <TextMorph>{codeExample}</TextMorph>
-      </CodeBlock>
+      <CodeBlock code={codeExample} morph />
     </div>
   );
 };
