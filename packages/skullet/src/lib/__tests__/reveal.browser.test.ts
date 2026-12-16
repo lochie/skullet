@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FADE_DURATION } from "../constants";
 import { bonesIn, settle as settled } from "@skullet/test-cases";
 import { fadeIn, forgetShapes, lightsOf, Reveal } from "..";
+import { server } from "vitest/browser";
 
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 const settle = () => settled(FADE_DURATION + 50);
@@ -246,13 +247,41 @@ describe("Reveal", () => {
       reveal.destroy();
     });
 
-    it("leaves out the gloss under reduced transparency", async () => {
+    const matching = (...parts: string[]) =>
       vi.stubGlobal("matchMedia", (query: string) => ({
-        matches: query.includes("transparency"),
+        matches: parts.some((part) => query.includes(part)),
       }));
+
+    it("has its gloss on a desktop, but never in Safari", async () => {
+      matching("pointer: fine");
+      const { reveal, content } = await sweep();
+      const safari = server.browser === "webkit";
+      expect(content.style.getPropertyValue("mask-image")).not.toBe("");
+      expect(content.style.filter).toEqual(
+        safari ? "" : expect.stringContaining("skullet-gloss"),
+      );
+      reveal.destroy();
+    });
+
+    it.each([
+      ["on a touch screen", []],
+      ["under reduced transparency", ["pointer: fine", "transparency"]],
+    ])("leaves out the gloss %s", async (_, parts) => {
+      matching(...parts);
       const { reveal, content } = await sweep();
       expect(content.style.getPropertyValue("mask-image")).not.toBe("");
       expect(content.style.filter).toBe("");
+      reveal.destroy();
+    });
+
+    it("sweeps nothing that's hidden", async () => {
+      const root = stage(400);
+      root.style.display = "none";
+      const reveal = new Reveal(root, { reveal: "sweep" });
+      reveal.load(html(rows(6)));
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      const content = reveal.show(html(rows(6)));
+      expect(content.style.getPropertyValue("mask-image")).toBe("");
       reveal.destroy();
     });
   });

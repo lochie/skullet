@@ -1,5 +1,5 @@
 import { ATTR_LAYER, ATTR_EXITING } from "./constants";
-import { prefersReducedTransparency } from "./motion";
+import { filtersSmoothly, prefersReducedTransparency } from "./motion";
 import {
   BATCH_WINDOW,
   byContent,
@@ -49,6 +49,8 @@ function timing(reveal: HTMLElement) {
   if (!pace) return null;
 
   const rect = revealBox(reveal);
+  // Hidden, it would start the shared front from the page's corner and hold up the reveals on screen
+  if (!rect.width || !rect.height) return null;
   if (rect.width * rect.height > innerWidth * innerHeight * MAX_SWEEP_AREA) {
     return null;
   }
@@ -113,7 +115,7 @@ const svg = (tag: string, attributes: Record<string, string | number>) => {
 
 // The band trailing the front: a filter lifting what the content paints toward white, never the surface around it
 const gloss: Wipe["effect"] = (element, { rect, reveal, progress }) => {
-  if (prefersReducedTransparency()) return;
+  if (!filtersSmoothly() || prefersReducedTransparency()) return;
   const from = uOf(rect);
   const span = spanOf(rect);
   const half = GLOSS / 2 / SLANT_COS;
@@ -144,7 +146,7 @@ const gloss: Wipe["effect"] = (element, { rect, reveal, progress }) => {
     const t = i / STEPS;
     gradient.addColorStop(
       t,
-      `rgb(255 255 255 / ${ease(1 - Math.abs(t * 2 - 1)).toFixed(3)})`,
+      `rgb(255 255 255 / ${(GLOSS_LIFT * ease(1 - Math.abs(t * 2 - 1))).toFixed(3)})`,
     );
   }
   context.fillStyle = gradient;
@@ -157,19 +159,6 @@ const gloss: Wipe["effect"] = (element, { rect, reveal, progress }) => {
     "color-interpolation-filters": "sRGB",
     primitiveUnits: "objectBoundingBox",
   });
-  const lit = svg("feComponentTransfer", {
-    in: "SourceGraphic",
-    result: "lit",
-  });
-  for (const channel of ["R", "G", "B"]) {
-    lit.append(
-      svg(`feFunc${channel}`, {
-        type: "linear",
-        slope: 1 - GLOSS_LIFT,
-        intercept: GLOSS_LIFT,
-      }),
-    );
-  }
   const image = svg("feImage", {
     href: canvas.toDataURL(),
     y: 0,
@@ -178,16 +167,10 @@ const gloss: Wipe["effect"] = (element, { rect, reveal, progress }) => {
     preserveAspectRatio: "none",
     result: "band",
   });
+  // White laid over what the pane paints, and only there
   filter.append(
-    lit,
     image,
-    svg("feComposite", {
-      in: "lit",
-      in2: "band",
-      operator: "in",
-      result: "shine",
-    }),
-    svg("feComposite", { in: "shine", in2: "SourceGraphic", operator: "over" }),
+    svg("feComposite", { in: "band", in2: "SourceGraphic", operator: "atop" }),
   );
   filterHost().append(filter);
   element.style.filter = `url(#${id})`;

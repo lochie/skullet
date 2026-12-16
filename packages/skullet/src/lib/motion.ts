@@ -12,5 +12,10 @@ export const prefersReducedMotion = () =>
 export const prefersReducedTransparency = () =>
   prefers("(prefers-reduced-transparency: reduce)");
 
+/** A desktop, in any browser but Safari (told by a property only WebKit has), which redraws a filtered pane every frame. */
+export const filtersSmoothly = () =>
+  prefers("(hover: hover) and (pointer: fine)") &&
+  !CSS.supports("-webkit-nbsp-mode", "space");
+
 export const animationsOf = (element: Element): Animation[] =>
   element.getAnimations?.() ?? [];
