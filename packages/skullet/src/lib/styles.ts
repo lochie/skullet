@@ -22,8 +22,10 @@ const media = MEDIA_TAGS.join(", ");
 const text = TEXT_TAGS.join(", ");
 // Taken out of flow and hidden from screen readers, an empty element is a library's layout probe, not text awaiting data
 const probe = `:scope [aria-hidden="true"] :is([style*="position: absolute"], [style*="position:absolute"])`;
+// An empty, hidden <i> is an icon by convention, however its class draws it: it never waits for text
+const icon = `i[aria-hidden="true"]`;
 // The inner :is() looks spare, but WebKit ignores a descendant selector straight inside :not() in @scope
-const emptyText = `:scope :is(${text}):empty:not(:is(svg *, [${ATTR_IGNORE}], [${ATTR_IGNORE}] *, ${probe}))`;
+const emptyText = `:scope :is(${text}):empty:not(:is(svg *, [${ATTR_IGNORE}], [${ATTR_IGNORE}] *, ${probe}, ${icon}))`;
 
 /** The whole stylesheet, for rendering into a page yourself. */
 export const SKULLET_CSS = `
@@ -85,8 +87,8 @@ skullet-reveal[loading]:not(:defined) {
     color: transparent !important;
   }
 
-  /* A line to measure in empty text; content only, never a size, or a dot-sized span would grow round it */
-  ${emptyText}::before {
+  /* A line to measure in empty text; content only, never a size, or a dot-sized span would grow round it; :where() so an icon's own ::before wins */
+  :where(${emptyText})::before {
     content: "000000";
   }
 

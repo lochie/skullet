@@ -131,4 +131,52 @@ describe("empty elements while loading", () => {
       expect(getComputedStyle(text, "::before").content).toBe('"000000"');
     }
   });
+
+  const MASK = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Crect width='20' height='20'/%3E%3C/svg%3E")`;
+  const OWN_BEFORE = {
+    "an inline ::before": `.icon::before { content: "★" }`,
+    "an icon font's ::before": `.icon { display: inline-block; line-height: 1 } .icon::before { display: inline-block; content: "★" }`,
+    "a ::before of fixed size": `.icon::before { content: ""; display: inline-block; width: 20px; height: 20px; background: #000 }`,
+  };
+  const OTHERS = {
+    "an ::after": `.icon::after { content: "★" }`,
+    "a ::before in a layer": `@layer icons { .icon::before { content: "★" } }`,
+    "a mask": `.icon { display: inline-block; width: 20px; height: 20px; background: #000; -webkit-mask-image: ${MASK}; mask-image: ${MASK} }`,
+    "a padded background image": `.icon { display: inline-block; padding: 10px; background-image: ${MASK} }`,
+  };
+
+  it.each([
+    ...Object.entries(OWN_BEFORE).flatMap(([name, css]) =>
+      ["<i>", "<span>", `<i aria-hidden="true">`].map((tag) => [
+        name,
+        tag,
+        css,
+      ]),
+    ),
+    [
+      "an inline ::before",
+      `<span aria-hidden="true">`,
+      OWN_BEFORE["an inline ::before"],
+    ],
+    ...Object.entries(OTHERS).map(([name, css]) => [
+      name,
+      `<i aria-hidden="true">`,
+      css,
+    ]),
+  ])("keeps an icon drawn with %s its own size: %s", (_, tag, css) => {
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent = css;
+    const root = mount(
+      `<p style="margin:0;font:16px/24px sans-serif">${tag.replace(">", ` class="icon">`)}</${tag.match(/\w+/)![0]}><b> Starred</b></p>`,
+    );
+    const boxes = () =>
+      ["p", ".icon", "b"].flatMap((selector) => {
+        const box = root.querySelector(selector)!.getBoundingClientRect();
+        return [box.left, box.top, box.width, box.height];
+      });
+    const before = boxes();
+    load(root);
+    boxes().forEach((value, i) => expect(value).toBeCloseTo(before[i]!, 1));
+    style.remove();
+  });
 });

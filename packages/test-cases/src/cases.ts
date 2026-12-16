@@ -203,6 +203,15 @@ export const GEOMETRY_CASES: GeometryCase[] = [
 </div>`,
   },
   {
+    label: "Icon font",
+    description:
+      "An empty element whose class draws its icon with ::before keeps the icon's size.",
+    tags: ["empty", "align"],
+    width: 320,
+    html: `<style>.case-icon::before { content: "★" }</style>
+<p style="margin: 0; font: 16px/24px sans-serif"><i class="case-icon" data-expect="lines"></i> <span data-expect="lines">Starred</span></p>`,
+  },
+  {
     label: "Ignored table spacer",
     description:
       "Intentionally empty table cells retain their spacing when ignored.",
