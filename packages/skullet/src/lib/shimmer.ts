@@ -83,7 +83,7 @@ function highlights(band: number) {
 }
 
 // Browsers run an infinite animation after its element is removed, pinning the detached tree to the timeline
-const loops = new Map<HTMLElement, Animation>();
+const loops = new Map<Element, Animation>();
 let reaper: ReturnType<typeof setTimeout> | undefined;
 
 function reap() {
@@ -92,14 +92,14 @@ function reap() {
     animation.cancel();
     loops.delete(element);
     // So a skeleton put back in the document is redrawn with its motion
-    delete element.dataset.motion;
+    element.closest(`[${ATTR_RECT}]`)?.removeAttribute("data-motion");
   }
   reaper = loops.size ? setTimeout(reap, REAP_EVERY) : undefined;
 }
 
 // On the document clock, until `element` leaves the document — a removal no wrapper can time, as bones shimmer through their fade-out
 function loop(
-  element: HTMLElement,
+  element: Element,
   keyframes: Keyframe[],
   options: KeyframeAnimationOptions,
 ) {
@@ -196,6 +196,7 @@ function shimmerShape(
   motion: Motion,
 ) {
   for (const animation of animationsOf(element)) animation.cancel();
+  loops.delete(element);
   const id = `skullet-shape-${++shapes}`;
   const size = { width, height };
   const root = svgNode("svg", size);
@@ -245,13 +246,14 @@ function shimmerShape(
   drawn.append(light);
 
   const start = -(((along % tile) + tile) % tile);
-  light.animate(
+  loop(
+    light,
     [
       { transform: `translateX(${start}px)` },
       { transform: `translateX(${start + tile}px)` },
     ],
-    { duration: tile * pace, iterations: Infinity },
-  ).startTime = 0;
+    { duration: tile * pace },
+  );
 }
 
 /** ms per px of the band in `element`'s shimmer; null when it has no band. */

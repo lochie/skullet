@@ -4,7 +4,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { createApp, h } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bonesIn } from "@skullet/test-cases";
-import { forgetShapes, Reveal } from "..";
+import { drawSkeleton, forgetShapes, measureSkeleton, Reveal } from "..";
 import { Skeleton as ReactSkeleton, SkeletonBox } from "../../react/Skeleton";
 import { Skeleton as VueSkeleton } from "../../vue/Skeleton";
 import Harness from "../../svelte/__tests__/Harness.svelte";
@@ -34,6 +34,7 @@ const stage = () => {
 const PIXEL =
   "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 const LINES = "<p>One</p><p>Two</p><p>Three</p>";
+const ICON = `<svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="9"/></svg>`;
 
 beforeEach(() => {
   loops = [];
@@ -71,6 +72,54 @@ describe("looping animations", () => {
       await allStop();
     },
   );
+
+  it.each(["shimmer", "group-shimmer", "pulse"])(
+    "stop a %s on an svg's shape when its skeleton leaves the document",
+    async (animation) => {
+      const root = stage();
+      root.style.setProperty("--skullet-animation", animation);
+      const reveal = new Reveal(root);
+      reveal.load(html(ICON));
+      expect(bonesIn(root)[0]!.querySelector("mask")).not.toBeNull();
+      expect(running()).toHaveLength(1);
+
+      reveal.destroy();
+      root.remove();
+      await allStop();
+    },
+  );
+
+  it("stop on an svg's shape drawn over by another, and only there", async () => {
+    const layer = stage();
+    const content = stage();
+    content.innerHTML = ICON;
+    drawSkeleton(layer, measureSkeleton(content, layer));
+    content.querySelector("svg")!.style.marginLeft = "40px";
+    drawSkeleton(layer, measureSkeleton(content, layer));
+
+    await expect.poll(() => running().length, { timeout: 3000 }).toBe(1);
+    const light = (running()[0]!.effect as KeyframeEffect).target!;
+    expect(light.isConnected).toBe(true);
+  });
+
+  it.each([
+    ["line", LINES],
+    ["svg's shape", ICON],
+  ])("start again on the same %s once it's back", async (_name, markup) => {
+    const layer = stage();
+    const content = stage();
+    content.innerHTML = markup;
+    const rects = measureSkeleton(content, layer);
+    drawSkeleton(layer, rects);
+
+    layer.remove();
+    await allStop();
+
+    document.body.prepend(layer);
+    drawSkeleton(layer, rects);
+    expect(running()).toHaveLength(rects.length);
+    expect(running().every((loop) => loop.startTime === 0)).toBe(true);
+  });
 
   it("stop on bones dropped by a re-measure, and only those", async () => {
     const root = stage();
