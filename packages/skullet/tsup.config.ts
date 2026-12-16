@@ -1,5 +1,6 @@
 import { defineConfig, type Options } from "tsup";
 import type { PluginBuild } from "esbuild";
+import { resolve } from "path";
 
 const aliasCorePlugin = {
   name: "alias-core",
@@ -7,6 +8,15 @@ const aliasCorePlugin = {
     build.onResolve({ filter: /^\.\.\/lib$/ }, () => ({
       path: "skullet",
       external: true,
+    }));
+  },
+};
+
+const browserInlinePlugin = {
+  name: "browser-inline",
+  setup(build: PluginBuild) {
+    build.onResolve({ filter: /^\.\/inline\.generated$/ }, () => ({
+      path: resolve("src/lib/inline.browser.ts"),
     }));
   },
 };
@@ -26,6 +36,17 @@ export default defineConfig((options) => {
       clean: true,
       target: "es2022",
       treeshake: true,
+      minify: !options.watch,
+    },
+    // Core for browser bundles, without the inline script
+    {
+      entry: {
+        "index.browser": "src/lib/index.ts",
+      },
+      format: ["cjs", "esm"],
+      target: "es2022",
+      treeshake: true,
+      esbuildPlugins: [browserInlinePlugin],
       minify: !options.watch,
     },
     // React

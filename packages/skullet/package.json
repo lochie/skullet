@@ -19,6 +19,18 @@
         "import": "./dist/index.d.mts",
         "require": "./dist/index.d.ts"
       },
+      "worker": {
+        "import": "./dist/index.mjs",
+        "require": "./dist/index.js"
+      },
+      "edge-light": {
+        "import": "./dist/index.mjs",
+        "require": "./dist/index.js"
+      },
+      "browser": {
+        "import": "./dist/index.browser.mjs",
+        "require": "./dist/index.browser.js"
+      },
       "import": "./dist/index.mjs",
       "require": "./dist/index.js"
     },
@@ -26,6 +38,18 @@
       "types": {
         "import": "./dist/internal.d.mts",
         "require": "./dist/internal.d.ts"
+      },
+      "worker": {
+        "import": "./dist/index.mjs",
+        "require": "./dist/index.js"
+      },
+      "edge-light": {
+        "import": "./dist/index.mjs",
+        "require": "./dist/index.js"
+      },
+      "browser": {
+        "import": "./dist/index.browser.mjs",
+        "require": "./dist/index.browser.js"
       },
       "import": "./dist/index.mjs",
       "require": "./dist/index.js"

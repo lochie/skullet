@@ -237,6 +237,7 @@
             <div {...{ [ATTR_SNAPSHOT]: '' }}></div>
             <div {...{ [ATTR_LAYER]: '' }}></div>
           </div>
+          <!-- svelte-ignore hydration_html_changed -->
           {@html scriptTag()}
         {/if}
       {:else if error}
