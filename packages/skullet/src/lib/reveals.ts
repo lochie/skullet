@@ -15,11 +15,8 @@ const NAMED = { together, sequence, smart, sweep };
 
 export const revealSpec = (mode: RevealMode = "smart"): RevealSpec => {
   if (typeof mode !== "string") return mode;
-  const spec = NAMED[mode as keyof typeof NAMED];
-  if (spec) return spec;
-  // An HTML attribute (or any other untyped caller) has nothing checking it ahead of time, the
-  // way TypeScript does for the wrappers — fall back the way an enumerated HTML attribute's own
-  // invalid value does, rather than throw mid-reveal with the sample still on the page.
+  // Own names only: "constructor" is on every object
+  if (Object.prototype.hasOwnProperty.call(NAMED, mode)) return NAMED[mode];
   warnOnce(
     `reveal:${mode}`,
     `unknown reveal "${mode}" ("together", "sequence", "smart" or "sweep"), falling back to "smart".`,

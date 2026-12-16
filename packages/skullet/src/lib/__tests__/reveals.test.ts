@@ -27,6 +27,9 @@ describe("revealSpec", () => {
     expect(revealSpec("fade")).toBe(smart);
     // @ts-expect-error same — "instant" is a RevealSpec export, not one of the four names
     expect(revealSpec("instant")).toBe(smart);
+    // @ts-expect-error same, for a name every object inherits
+    expect(revealSpec("constructor")).toBe(smart);
+    expect(warn).toHaveBeenCalledTimes(3);
     warn.mockRestore();
   });
 });
