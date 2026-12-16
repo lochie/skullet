@@ -14,7 +14,7 @@ import {
 import { reportLoading } from "./debug";
 import { noteSkeleton } from "./plan";
 import { isDev, warnOnce } from "./dev";
-import { measureSkeleton } from "./measure";
+import { changesSkeleton, measureSkeleton } from "./measure";
 import { flushShapes, forgetShape, recallShape } from "./shapes";
 import { drawSkeleton } from "./shimmer";
 import { autoKey, restore } from "./snapshot";
@@ -140,7 +140,9 @@ export class Ghost {
     // Covered paint is marked now; the inline script's stand-in sheet can go
     (root as HTMLElement & { [UNCOVER]?: () => void })[UNCOVER]?.();
 
-    this.mutations = new MutationObserver(this.schedule);
+    this.mutations = new MutationObserver((records) => {
+      if (changesSkeleton(this.ghost, records)) this.schedule();
+    });
     this.mutations.observe(this.ghost, {
       childList: true,
       subtree: true,

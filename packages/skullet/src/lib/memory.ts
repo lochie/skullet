@@ -2,6 +2,7 @@ import { ATTR_REVEAL } from "./constants";
 import { debugging, reportReveal } from "./debug";
 import { isDev, sampleFrom, warnOnce } from "./dev";
 import { takeLoadingSize } from "./ghost";
+import { changesSkeleton } from "./measure";
 import { forgetShape, rememberShape, trackShape } from "./shapes";
 import { autoKey } from "./snapshot";
 
@@ -40,7 +41,9 @@ export class Memory {
     if (isDev || debugging(element)) this.check();
     this.save();
 
-    this.mutations = new MutationObserver(this.schedule);
+    this.mutations = new MutationObserver((records) => {
+      if (changesSkeleton(element, records)) this.schedule();
+    });
     this.mutations.observe(element, {
       childList: true,
       subtree: true,

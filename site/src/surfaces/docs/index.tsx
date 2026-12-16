@@ -18,6 +18,7 @@ import { Frameworks } from "./frameworks";
 import { Section } from "@/components/section";
 import { ResizingDemo } from "@/demos/resizing";
 import { RevealModesDemo } from "@/demos/reveal-modes";
+import { SpacersDemo } from "@/demos/spacers";
 import { SuspenseDemo } from "@/demos/suspense";
 import Link from "next/link";
 
@@ -454,6 +455,11 @@ Avatar.Skeleton = () => <SkeletonBox width={40} height={40} radius="50%" />;`}
         code={`<div skullet-block="">…</div>
 <span skullet-ignore="">New</span>`}
       />
+      <p>
+        An ignored element keeps its size while loading, so the lines between
+        these rows stay thin.
+      </p>
+      <SpacersDemo />
       <p>
         An image with no size is flat until it loads, so its skeleton has no
         room for it. Give images a <code>width</code> and <code>height</code>,

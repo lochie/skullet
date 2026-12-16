@@ -327,6 +327,19 @@ const isBlock = (element: Element, style: CSSStyleDeclaration) =>
   isMedia(element) ||
   (isPainted(style) && countLabels(element) <= 1);
 
+/** Whether any of `records` can change what's drawn of `root`: nothing inside a block or an ignored element is. */
+export const changesSkeleton = (root: Element, records: MutationRecord[]) =>
+  records.some(({ target, type }) => {
+    // A hint's own attributes count: they resize it, or are the hint coming or going
+    const within =
+      type === "attributes" || target.nodeType !== Node.ELEMENT_NODE
+        ? target.parentElement
+        : (target as Element);
+    const hint = within?.closest(`[${ATTR_IGNORE}], [${ATTR_BLOCK}]`);
+    // One further out is another skeleton's
+    return !hint || !root.contains(hint);
+  });
+
 // Media clipped by a rounded parent of the same size, like an avatar, takes the parent's corners
 function radiusOf(element: Element, style: CSSStyleDeclaration) {
   if (parseFloat(style.borderRadius) || !element.parentElement) {
