@@ -21,6 +21,7 @@ const NAV = [
     [
       ["/docs#reveals", "Reveal modes"],
       ["/docs#resizing", "Changing size"],
+      ["/docs#filling", "Filling a panel"],
       ["/docs#own-reveal", "Your own reveal"],
       ["/docs#suspense", "Suspense"],
     ],

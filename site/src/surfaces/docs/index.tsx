@@ -550,6 +550,32 @@ Avatar.Skeleton = () => <SkeletonBox width={40} height={40} radius="50%" />;`}
       <ResizingDemo />
     </Section>
 
+    <Section id="filling" title="Filling a panel">
+      <p>
+        To fill a panel’s height and scroll inside it, make the skeleton a size
+        container and give your content that height in <code>cqh</code>. It
+        holds through loading, the reveal and a reload.
+      </p>
+      <CodeBlock
+        code={`<div style={{ display: "flex", flexDirection: "column", height: 400 }}>
+  <Skeleton
+    data={messages}
+    style={{ flex: 1, minHeight: 0, containerType: "size" }}
+  >
+    {(messages) => (
+      <div style={{ height: "100cqh", overflow: "auto" }}>
+        <Inbox messages={messages} />
+      </div>
+    )}
+  </Skeleton>
+</div>`}
+      />
+      <p>
+        The panel needs a height of its own, or one from its parent. A size
+        container takes none from its content, so without one it collapses.
+      </p>
+    </Section>
+
     <Section id="own-reveal" title="Your own reveal">
       <p>
         Every built-in is a <code>RevealSpec</code> exported from{" "}
