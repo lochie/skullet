@@ -136,7 +136,7 @@ describe("accessibility", () => {
     );
   });
 
-  it("draws no bone for the label of a skeleton inside another", () => {
+  it("draws no bone for the label of a skeleton inside another", async () => {
     const ui = (label?: string) => (
       <Skeleton loading>
         <p>Outer</p>
@@ -147,6 +147,7 @@ describe("accessibility", () => {
     );
     render(ui("Loading profile"));
     expect(container.querySelectorAll("[skullet-status]")).toHaveLength(1);
+    await Promise.resolve(); // Measured a microtask on
     expect(bonesIn(container)).toHaveLength(1);
   });
 });
@@ -161,6 +162,7 @@ describe("sequence", () => {
       </SkulletProvider>
     );
     render(ui(null));
+    await Promise.resolve(); // Measured a microtask on
     const bones = bonesIn(container);
     render(ui(ADA));
     await wait(0);
@@ -194,7 +196,7 @@ describe("sequence", () => {
 });
 
 describe("theme", () => {
-  it("colours bones from the provider, through their shadow root", () => {
+  it("colours bones from the provider, through their shadow root", async () => {
     render(
       <SkulletProvider
         mode="dark"
@@ -209,6 +211,7 @@ describe("theme", () => {
       </SkulletProvider>,
     );
 
+    await Promise.resolve(); // Measured a microtask on
     const bone = bonesIn(container)[0]!;
     expect(getComputedStyle(bone).backgroundColor).toBe("rgb(10, 20, 30)");
   });
@@ -221,7 +224,7 @@ describe("color-scheme", () => {
   };
   const base = (bone: Element) => getComputedStyle(bone).backgroundColor;
 
-  it("follows the page's color-scheme as it switches, as a class-based theme sets it", () => {
+  it("follows the page's color-scheme as it switches, as a class-based theme sets it", async () => {
     render(
       <SkulletProvider theme={theme}>
         <Skeleton loading>
@@ -229,6 +232,7 @@ describe("color-scheme", () => {
         </Skeleton>
       </SkulletProvider>,
     );
+    await Promise.resolve(); // Measured a microtask on
     const bone = bonesIn(container)[0]!;
     document.documentElement.style.colorScheme = "light";
     expect(base(bone)).toBe("rgb(1, 2, 3)");
@@ -264,7 +268,7 @@ describe("color-scheme", () => {
     expect(warned()).toBe(true);
   });
 
-  it("follows a section's own color-scheme, dark in light and light in dark", () => {
+  it("follows a section's own color-scheme, dark in light and light in dark", async () => {
     document.documentElement.style.colorScheme = "light";
     render(
       <SkulletProvider theme={theme}>
@@ -280,6 +284,7 @@ describe("color-scheme", () => {
         </section>
       </SkulletProvider>,
     );
+    await Promise.resolve(); // Measured a microtask on
     const [outer, inner] = [...container.querySelectorAll("[skullet-loading]")];
     expect(base(bonesIn(outer!)[0]!)).toBe("rgb(10, 20, 30)");
     expect(base(bonesIn(inner!)[0]!)).toBe("rgb(1, 2, 3)");
@@ -338,6 +343,7 @@ describe("SkeletonSuspense", () => {
         </SkeletonSuspense>
       </SkulletProvider>,
     );
+    await Promise.resolve(); // Measured a microtask on
     expect(bonesIn(container).length).toBeGreaterThan(1);
     expect(reveal().getAttribute("aria-busy")).toBe("true");
     const height = reveal().offsetHeight;

@@ -42,6 +42,7 @@ it("hydrates a server-rendered skeleton without a mismatch", async () => {
   expect(mismatches).toEqual([]);
   expect(error).not.toHaveBeenCalled();
   expect(container.querySelector("[skullet-ghost]")).toBe(ghost);
+  await Promise.resolve(); // Measured a microtask on
   expect(bonesIn(container)).toHaveLength(1);
 });
 

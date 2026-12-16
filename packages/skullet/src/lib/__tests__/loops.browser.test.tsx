@@ -196,6 +196,7 @@ describe("looping animations in the wrappers", () => {
   ])("stop when a React %s unmounts", async (_name, ui) => {
     const root = createRoot(stage());
     act(() => root.render(ui));
+    await Promise.resolve(); // Measured a microtask on
     expect(running().length).toBeGreaterThan(0);
 
     act(() => root.unmount());

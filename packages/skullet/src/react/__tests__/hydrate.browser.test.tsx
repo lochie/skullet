@@ -18,7 +18,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-it("hydrates a server-rendered skeleton without a mismatch, then measures it", () => {
+it("hydrates a server-rendered skeleton without a mismatch, then measures it", async () => {
   const ui = (
     <Skeleton
       data={null as { name: string } | null}
@@ -40,6 +40,7 @@ it("hydrates a server-rendered skeleton without a mismatch, then measures it", (
 
   expect(error).not.toHaveBeenCalled();
   expect(container.querySelector("[skullet-ghost]")).toBe(ghost); // adopted, not re-rendered
+  await Promise.resolve(); // Measured a microtask on
   expect(bonesIn(container)).toHaveLength(1);
   expect(container.offsetHeight).toBe(height);
 });

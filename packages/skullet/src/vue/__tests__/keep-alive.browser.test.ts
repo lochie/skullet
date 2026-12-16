@@ -69,6 +69,7 @@ describe("Vue KeepAlive", () => {
         ),
     );
     const { container, toggle } = mountKept(View);
+    await Promise.resolve(); // Measured a microtask on
     expect(bonesIn(container).length).toBeGreaterThan(1);
 
     await toggle(false);

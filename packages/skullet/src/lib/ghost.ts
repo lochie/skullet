@@ -29,6 +29,8 @@ export type GhostOptions = {
   refetch?: boolean;
   /** `false` draws from no remembered shape. */
   remember?: boolean;
+  /** Measures once the effects it mounts with have run, where a sample may size itself. */
+  settle?: boolean;
 };
 
 type Source = "ghost" | "recall" | "fallback";
@@ -114,8 +116,9 @@ export class Ghost {
   private frame = 0;
   private stale = false;
   private measured = "";
-  private mutations: MutationObserver;
-  private resize: ResizeObserver | null;
+  private begun = false;
+  private mutations: MutationObserver | null = null;
+  private resize: ResizeObserver | null = null;
 
   constructor(
     private root: HTMLElement,
@@ -148,7 +151,16 @@ export class Ghost {
       });
     }
     this.choose();
-    this.measure();
+    // A microtask is still before paint
+    if (options.settle) queueMicrotask(this.begin);
+    else this.begin();
+  }
+
+  private begin = () => {
+    if (this.begun) return;
+    this.begun = true;
+    const { root } = this;
+    this.update();
     // Covered paint is marked now; the inline script's stand-in sheet can go
     (root as HTMLElement & { [UNCOVER]?: () => void })[UNCOVER]?.();
 
@@ -175,7 +187,7 @@ export class Ghost {
     }
     // Whatever mounted it may have resized it since, before it's first painted
     this.check();
-  }
+  };
 
   private schedule = () => {
     this.stale = true;
@@ -189,16 +201,20 @@ export class Ghost {
     cancelAnimationFrame(this.frame);
     this.frame = requestAnimationFrame(() => {
       if (!this.stale && this.state() === this.measured) return;
-      const has = hasContent(this.ghost);
-      if (has !== this.hadContent) {
-        this.hadContent = has;
-        this.choose();
-      }
-      this.measure();
-      // Its own marks, which change nothing it measured
-      this.mutations.takeRecords();
+      this.update();
     });
   };
+
+  private update() {
+    const has = hasContent(this.ghost);
+    if (has !== this.hadContent) {
+      this.hadContent = has;
+      this.choose();
+    }
+    this.measure();
+    // Its own marks, which change nothing it measured
+    this.mutations?.takeRecords();
+  }
 
   private state() {
     const { left, top, width, height } = this.root.getBoundingClientRect();
@@ -288,8 +304,10 @@ export class Ghost {
 
   // Bones keep shimmering until they are removed, so a skeleton fading out stays alive
   destroy() {
+    // Gone before it was measured: its bones still fade out
+    this.begin();
     cancelAnimationFrame(this.frame);
-    this.mutations.disconnect();
+    this.mutations?.disconnect();
     this.resize?.disconnect();
     this.root.removeEventListener("load", this.schedule, true);
     removeEventListener("resize", this.schedule);

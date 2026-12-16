@@ -111,13 +111,14 @@ describe("Skeleton", () => {
     expect(error).not.toHaveBeenCalled();
   });
 
-  it("measures its children into bones while loading", () => {
+  it("measures its children into bones while loading", async () => {
     render(
       <Skeleton loading>
         <Card user={ADA} />
       </Skeleton>,
     );
 
+    await Promise.resolve(); // Measured a microtask on
     expect(container.querySelector("[skullet-loading]")).not.toBeNull();
     expect(bones().length).toBeGreaterThanOrEqual(3); // name, then the bio's lines
   });
@@ -246,7 +247,7 @@ describe("Skeleton", () => {
     expect(reveal().offsetHeight).toBe(shown);
   });
 
-  it("suggests a sample, shaped from the first data it sees", () => {
+  it("suggests a sample, shaped from the first data it sees", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     render(
       <Skeleton id="suggest" data={null as User | null}>
@@ -257,6 +258,7 @@ describe("Skeleton", () => {
       expect.stringContaining("Nothing to draw a skeleton from"),
     );
 
+    await Promise.resolve(); // Measured a microtask on
     render(
       <Skeleton id="suggest" data={ADA}>
         {(user) => <Card user={user} />}

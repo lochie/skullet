@@ -176,11 +176,11 @@
   }
 
   function ghost(node: HTMLElement, options: GhostOptions) {
-    let controller = new Ghost(node, options);
+    let controller = new Ghost(node, { ...options, settle: true });
     return {
       update(next: GhostOptions) {
         controller.destroy();
-        controller = new Ghost(node, next);
+        controller = new Ghost(node, { ...next, settle: true });
       },
       destroy: () => controller.destroy(),
     };

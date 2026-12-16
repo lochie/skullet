@@ -122,7 +122,13 @@ export const Loading = ({
 
   useIsomorphicLayoutEffect(() => {
     if (!ref.current) return;
-    const ghost = new Ghost(ref.current, { id, exact, refetch, remember });
+    const ghost = new Ghost(ref.current, {
+      id,
+      exact,
+      refetch,
+      remember,
+      settle: true,
+    });
     return () => ghost.destroy();
   }, [id, exact, refetch, remember]);
 

@@ -92,6 +92,7 @@ export const Loading = defineComponent({
           exact: props.exact,
           refetch: props.refetch,
           remember: props.remember,
+          settle: true,
         });
       }
     };

@@ -74,6 +74,7 @@ describe("Vue Skeleton", () => {
     );
     const reveal = container.querySelector<HTMLElement>("[skullet-reveal]")!;
 
+    await Promise.resolve(); // Measured a microtask on
     expect(bonesIn(container).length).toBeGreaterThan(1);
     const before = reveal.offsetHeight;
 

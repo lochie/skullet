@@ -43,6 +43,7 @@ describe("Svelte Skeleton", () => {
     flushSync();
 
     const reveal = target.querySelector<HTMLElement>("[skullet-reveal]")!;
+    await Promise.resolve(); // Measured a microtask on
     expect(bonesIn(target).length).toBeGreaterThan(1);
     const before = reveal.offsetHeight;
 
@@ -82,6 +83,7 @@ describe("Svelte Skeleton", () => {
     expect(target.querySelector("[skullet-status]")?.textContent).toBe(
       "Loading profile",
     );
+    await Promise.resolve(); // Measured a microtask on
     expect(getComputedStyle(bonesIn(target)[0]!).backgroundColor).toBe(
       "rgb(10, 20, 30)",
     );
@@ -142,6 +144,7 @@ describe("Svelte Skeleton with a promise", () => {
     const target = document.body.appendChild(document.createElement("div"));
     app = mount(Promised, { target, props: { data, sample: ADA, onreveal } });
     flushSync();
+    await Promise.resolve(); // Measured a microtask on
     expect(bonesIn(target).length).toBeGreaterThan(1);
 
     resolve(ADA);
