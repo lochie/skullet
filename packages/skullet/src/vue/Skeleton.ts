@@ -2,6 +2,7 @@ import {
   defineComponent,
   getCurrentInstance,
   h,
+  onActivated,
   onBeforeMount,
   onBeforeUnmount,
   onMounted,
@@ -53,9 +54,12 @@ export const SkeletonBox = defineComponent({
   setup(props) {
     const element = ref<HTMLElement | null>(null);
     useStyles();
-    onMounted(() => {
+    const start = () => {
       if (element.value) shimmer(element.value);
-    });
+    };
+    onMounted(start);
+    // Its motion is dropped while KeepAlive holds it out of the page
+    onActivated(start);
     return () =>
       h("span", {
         ref: element,

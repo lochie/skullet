@@ -9,7 +9,7 @@ import {
 } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bonesIn, settle as settled } from "@skullet/test-cases";
-import { Skeleton } from "../Skeleton";
+import { Skeleton, SkeletonBox } from "../Skeleton";
 import { FADE_DURATION, forgetShapes } from "../../lib";
 import "../../element";
 
@@ -110,6 +110,21 @@ describe("Vue KeepAlive", () => {
     await settle();
     expect(bonesIn(container)).toHaveLength(0);
     expect(container.textContent).toContain("Ada Lovelace");
+  });
+
+  it("shimmers a SkeletonBox again once it's back", async () => {
+    const { container, toggle } = mountKept(
+      defineComponent(() => () => h(SkeletonBox)),
+    );
+    const box = container.querySelector("[skullet-bar]")!;
+    const [loop] = box.getAnimations();
+
+    await toggle(false);
+    await expect.poll(() => loop!.playState, { timeout: 3000 }).toBe("idle");
+
+    await toggle(true);
+    expect(box.isConnected).toBe(true);
+    expect(box.getAnimations().map((a) => a.startTime)).toEqual([0]);
   });
 
   it("keeps a <skullet-reveal> working once it's back", async () => {
