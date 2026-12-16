@@ -55,6 +55,14 @@
       "import": "./dist/svelte/index.mjs",
       "require": "./dist/svelte/index.js"
     },
+    "./solid": {
+      "types": {
+        "import": "./dist/solid/index.d.mts",
+        "require": "./dist/solid/index.d.ts"
+      },
+      "import": "./dist/solid/index.mjs",
+      "require": "./dist/solid/index.js"
+    },
     "./element": {
       "types": {
         "import": "./dist/element/index.d.mts",
@@ -81,6 +89,7 @@
     "react",
     "vue",
     "svelte",
+    "solid",
     "skeleton",
     "loading",
     "placeholder",
@@ -98,8 +107,10 @@
     "!**/.DS_Store"
   ],
   "peerDependencies": {
+    "@solidjs/web": ">=2",
     "react": ">=18",
     "react-dom": ">=18",
+    "solid-js": ">=2",
     "svelte": ">=5",
     "vue": ">=3"
   },
@@ -115,11 +126,18 @@
     },
     "svelte": {
       "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    },
+    "@solidjs/web": {
+      "optional": true
     }
   },
   "devDependencies": {
     "@eslint/js": "^9.36.0",
     "@skullet/test-cases": "workspace:*",
+    "@solidjs/web": "2.0.4",
     "@sveltejs/vite-plugin-svelte": "^7.3.0",
     "@types/react": "^18.2.15",
     "@types/react-dom": "^18.2.7",
@@ -136,6 +154,7 @@
     "prettier": "^3.0.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
+    "solid-js": "2.0.4",
     "svelte": "^5.0.0",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",

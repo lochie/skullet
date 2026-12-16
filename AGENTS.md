@@ -6,7 +6,7 @@ skullet is a smart skeleton loading component. pnpm workspace, published from `p
 
 | Path                                                 | What                                                                                              |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| [packages/skullet/](packages/skullet/)               | The library. Core + React / Vue / Svelte wrappers + a custom element. The only published package. |
+| [packages/skullet/](packages/skullet/)               | The library. Core + React / Vue / Svelte / Solid wrappers + a custom element. The only published package. |
 | [packages/test-cases/](packages/test-cases/)         | Shared geometry corpus. Consumed by vitest _and_ the site's `/lab`.                               |
 | [site/](site/)                                       | Next.js docs site — skullet.lochie.me.                                                            |
 | [apps/](apps/)                                       | One integration example per framework. Not published, ignored by changesets.                      |
@@ -24,7 +24,7 @@ pnpm test         # vitest, skullet only — happy-dom and Chromium
 pnpm typecheck    # tsc --noEmit, skullet only
 pnpm lint         # skullet + site
 pnpm site:dev
-pnpm example:react   # also :vue :svelte :svelte-ssr :typescript
+pnpm example:react   # also :vue :svelte :svelte-ssr :solid :typescript
 pnpm e2e          # the built site in Chromium, WebKit, Firefox — `pnpm site:build` first
 pnpm e2e:update   # re-record golden screenshots, after a change you meant
 pnpm e2e:safari18 # the built site in WebKit 18.2, served on :3123
@@ -87,6 +87,7 @@ All behaviour lives in the core, [src/lib/](packages/skullet/src/lib/); the wrap
 - **`SkeletonSuspense`** (React, Vue) — Suspense drops its fallback the instant content resolves, so the fallback's cleanup leaves a copy behind to fade out over it. Clones lose shadow roots; the copy's bones are drawn again. Vue unmounts the fallback before mounting the content, so the copy waits for the content's `fadeIn` to have decided the plan. Svelte has no stable Suspense: its `Skeleton` takes a promise as `data` instead.
 - **`onReveal`** — fires once content has come in over a skeleton, on the content pane's `fadeIn` resolving: React and `Reveal` a prop or option, Vue a `reveal` event, Svelte `onreveal`, the custom element a `reveal` event.
 - **Custom element** ([src/element/](packages/skullet/src/element/)) — `<skullet-reveal>`, a thin layer over `Reveal`, defined on import of `skullet/element` (in `sideEffects`). Its children are the first content: a skeleton with `loading`.
+- **Solid** ([src/solid/](packages/skullet/src/solid/)) — Solid 2 only, client-only, written without JSX so tsup builds it as plain TypeScript. `Skeleton` drives a `Reveal` from `data`, usually an async memo's value: its content is rendered once under its own `<Loading>`, so a first read that isn't ready waits there rather than holding the page, and that boundary's fallback tells whether it was ready. `isPending` brings the skeleton back, drawn from a copy of what's on screen. Never catch a not-ready read: Solid stops re-running the computation and refetches in a loop.
 - **Debug** — [debug.ts](packages/skullet/src/lib/debug.ts): one fixed overlay in a shadow root. Ghost reports where a skeleton came from, Memory whether the reveal moved; the jump check runs whenever debug is on, in production too. On for the page (`setDebug`, `?skullet-debug`, the provider's `debug`, which brings the panel) or for a subtree (`[skullet-debug]`). X-ray (`[skullet-xray]` on any ancestor) shows the ghost through the bones while loading.
 - **Accessibility** — the reveal is `aria-busy` while loading; the loading root is `aria-hidden` and `inert` in the markup itself, so a server-rendered skeleton can't take focus before hydration; `label` renders a visually hidden `[skullet-status]` outside it.
 - **`[skullet-own]`** — a subtree that draws its own skeleton; measuring stops at it. The React wrapper sets it around a child's static `.Skeleton`. `[skullet-block]` and `[skullet-ignore]` are author hints.
@@ -100,7 +101,7 @@ All behaviour lives in the core, [src/lib/](packages/skullet/src/lib/); the wrap
 
 **Zero jank is the bar.** A reveal must not move the page, and a skeleton must not change size once painted. When a change could cost either, measure it — the lab's live sections log every reveal's movement.
 
-Each wrapper keeps an exiting pane mounted until the core's fade resolves — React with its own presence list, Vue with `<Transition>` JS hooks, Svelte with `in:`/`out:` that return only a duration.
+Each wrapper keeps an exiting pane mounted until the core's fade resolves — React with its own presence list, Vue with `<Transition>` JS hooks, Svelte with `in:`/`out:` that return only a duration, Solid through `Reveal`, which removes a pane itself.
 
 Styles are injected at runtime ([styles.ts](packages/skullet/src/lib/styles.ts)), reference-counted — a page drawing skeletons outside a wrapper must hold a reference itself.
 

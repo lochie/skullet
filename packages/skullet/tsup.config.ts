@@ -55,6 +55,20 @@ export default defineConfig((options) => {
       esbuildPlugins: [aliasCorePlugin],
       minify: !options.watch,
     },
+    // Solid
+    {
+      entry: {
+        "solid/index": "src/solid/index.ts",
+      },
+      format: ["cjs", "esm"],
+      dts: true,
+      target: "es2022",
+      treeshake: true,
+      // A second copy of Solid's runtime would split its reactivity in two
+      external: ["solid-js", "@solidjs/web"],
+      esbuildPlugins: [aliasCorePlugin],
+      minify: !options.watch,
+    },
     // Custom element
     {
       entry: {

@@ -73,7 +73,7 @@ jobs:
       - run: pnpm site:build
       - name: Examples
         run: |
-          for app in react-example vue-example svelte-example svelte-ssr-example typescript-example; do
+          for app in react-example vue-example svelte-example svelte-ssr-example solid-example typescript-example; do
             pnpm --filter=$app build
           done
 

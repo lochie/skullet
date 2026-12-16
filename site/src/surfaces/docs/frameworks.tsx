@@ -32,6 +32,12 @@ const FRAMEWORKS = [
     logo: <Logos.SvelteLogo />,
     example: examples.svelte,
   },
+  {
+    name: "Solid",
+    imports: `import { Skeleton } from "skullet/solid";`,
+    logo: <Logos.SolidLogo />,
+    example: examples.solid,
+  },
 ];
 
 export const Frameworks = () => {

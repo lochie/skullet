@@ -785,6 +785,33 @@ const { data } = useLazyFetch("/api/user");
 </Skeleton>`}
         />
       </div>
+      <div className={styles.recipe}>
+        <h3>Solid 2</h3>
+        <p>
+          Pass an async memo’s value straight to <code>data</code>. Its first
+          answer waits inside the skeleton rather than holding the page, and a
+          refetch draws its skeleton from what was on screen.
+        </p>
+        <CodeBlock
+          code={`import { affects, createMemo, refresh } from "solid-js";
+import { Skeleton } from "skullet/solid";
+
+const user = createMemo(() => getUser(id()));
+
+<Skeleton id="profile" data={user()} sample={SAMPLE_USER}>
+  {(user) => <Profile user={user()} />}
+</Skeleton>
+
+// A reload that shows the skeleton again
+affects(user);
+refresh(user);`}
+        />
+        <p>
+          A bare <code>refresh()</code> is quiet: the old content stays until
+          the new answer lands. Failures go to the nearest <code>Errored</code>.
+          It renders on the client only, for now.
+        </p>
+      </div>
     </Section>
 
     <Section id="element" title="Web component">
@@ -898,9 +925,9 @@ export function Results(props) {
           <code>onReload</code> start the request. On success, pass an array of
           items with a <code>title</code> and <code>detail</code>, then clear{" "}
           <code>loading</code>. Keep the previous items during a reload so the
-          skeleton can reuse their shape. On failure, set <code>error</code>{" "}
-          and clear <code>loading</code> so the reader can retry. Match the
-          sample to the expected number and shape of results.
+          skeleton can reuse their shape. On failure, set <code>error</code> and
+          clear <code>loading</code> so the reader can retry. Match the sample
+          to the expected number and shape of results.
         </p>
       </div>
     </Section>
