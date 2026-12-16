@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { drawSkeleton, measureSkeleton, rectsOf } from "..";
+import { ease, PEAK, SLANT_COS, SLANT_TAN } from "../shimmer";
 
 const STROKED = `viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"`;
 const SOLID = `viewBox="0 0 24 24" width="24" height="24"`;
@@ -109,7 +110,7 @@ describe("an svg's skeleton", () => {
     const { bone, content, redraw } = draw(
       `<svg ${STROKED}><circle cx="12" cy="12" r="9"/></svg>`,
     );
-    expect(bone.childElementCount).toBe(1);
+    expect(bone.childElementCount).toBeGreaterThan(0);
     content.innerHTML = "<p>Text</p>";
     expect(redraw()).toBe(bone);
     expect(bone.childElementCount).toBe(0);
@@ -123,6 +124,51 @@ describe("an svg's skeleton", () => {
     );
     const drawn = bone.firstElementChild;
     expect(redraw().firstElementChild).toBe(drawn);
+  });
+
+  const lightOn = (bone: Element) =>
+    [...bone.querySelectorAll("*")].flatMap((node) => node.getAnimations());
+  const keyframesOf = (animation: Animation) =>
+    (animation.effect as KeyframeEffect).getKeyframes();
+
+  it("lights an icon by opacity alone, as bright as the band over its middle", () => {
+    const { bone } = draw(
+      `<svg ${STROKED}><circle cx="12" cy="12" r="9"/></svg>`,
+    );
+    const [light, ...more] = lightOn(bone);
+    expect(more).toHaveLength(0);
+    expect(light!.startTime).toBe(0);
+    expect(keyframesOf(light!).every((frame) => !frame.transform)).toBe(true);
+
+    // The band's own brightness there, from the tile a line of text beside it would be lit by
+    const { left, top } = bone.getBoundingClientRect();
+    const page = document.documentElement.clientWidth;
+    const band = Math.min(Math.max(page * 0.4, 80), 320);
+    const period = band * 2.5;
+    const along = left + 12 + (top + 12) * SLANT_TAN;
+    const { duration } = light!.effect!.getTiming();
+    light!.pause();
+    for (const step of [0, 0.2, 0.4, 0.6, 0.8]) {
+      light!.currentTime = step * Number(duration);
+      const at = along * SLANT_COS - step * period;
+      const over = (((at % period) + period) % period) / band;
+      const lit =
+        over > 1
+          ? 0
+          : over < PEAK
+            ? ease(over / PEAK)
+            : ease((1 - over) / (1 - PEAK));
+      const target = (light!.effect as KeyframeEffect).target!;
+      expect(Number(getComputedStyle(target).opacity)).toBeCloseTo(lit, 1);
+    }
+  });
+
+  it("sweeps the band across a shape big enough to see it cross", () => {
+    const { bone } = draw(
+      `<svg viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/></svg>`,
+    );
+    const [light] = lightOn(bone);
+    expect(keyframesOf(light!).every((frame) => frame.transform)).toBe(true);
   });
 
   const cut = (bone: Element) =>

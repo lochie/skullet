@@ -9,6 +9,7 @@ const REFERENCE_WIDTH = 1280; // A shimmer's duration is one loop across this; a
 const MAX_BAND = 320; // The highlight's width, so it doesn't grow heavier on a wide screen
 const SPACING = 2.5; // bands follow each other this many band-widths apart, start to start — the gap between sweeps
 const PULSE_LOW = 0.45; // opacity at the bottom of a pulse
+const ICON = 32; // px: up to this size a shape lights up whole as the band passes, too small to show which side it reached first
 const REAP_EVERY = 1000; // ms between checks for looping elements that have left the document
 
 const ANIMATIONS: readonly SkulletAnimation[] = [
@@ -64,6 +65,12 @@ const STOPS: [at: number, alpha: number][] = [
     ease(1 - (i + 1) / STEPS),
   ]),
 ];
+
+// How lit a point is as the stream passes over it, last stop first
+const PASSING: Keyframe[] = [
+  [SPACING, 0] as const,
+  ...[...STOPS].reverse(),
+].map(([at, opacity]) => ({ offset: 1 - at / SPACING, opacity }));
 
 const highlight = (alpha: number) =>
   `color-mix(in srgb, ${HIGHLIGHT} ${(alpha * 100).toFixed(1)}%, transparent)`;
@@ -270,6 +277,17 @@ function shimmerShape(
 
   const { band, along, pace } = streamOf(box, area, motion);
   const { period, across: tile } = repeatOf(band);
+
+  if (Math.max(width, height) <= ICON) {
+    const lit = draw(HIGHLIGHT);
+    element.append(lit);
+    const centre = along + width / 2 + (height / 2) * SLANT_TAN;
+    loop(lit, PASSING, {
+      duration: tile * pace,
+      iterationStart: 1 - ((((centre / tile) % 1) + 1) % 1),
+    });
+    return;
+  }
 
   const gradient = svgNode("linearGradient", {
     id: `${id}-light`,
