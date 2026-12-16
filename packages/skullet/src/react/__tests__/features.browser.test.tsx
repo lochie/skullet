@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SkulletProvider } from "../config";
 import { Skeleton, SkeletonBox } from "../Skeleton";
 import { SkeletonSuspense } from "../Suspense";
-import { forgetShapes, setDebug } from "../../lib";
+import { forgetShapes, recallStored, setDebug } from "../../lib";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -80,8 +80,49 @@ describe("remember", () => {
     expect(stored()).toBeNull();
   });
 
+  it("clears what was stored before it was turned off", () => {
+    render(ui(true));
+    forgetShapes({ persisted: false });
+    expect(recallStored("profile")).not.toBeNull();
+
+    act(() => root!.render(null));
+    render(ui(false));
+    expect(recallStored("profile")).toBeNull();
+  });
+
+  it.each(["Skeleton", "SkeletonSuspense"])(
+    "stores nothing once %s turns it off, and follows its id",
+    async (kind) => {
+      const ui = (name: string, id: string, remember?: boolean) =>
+        kind === "Skeleton" ? (
+          <Skeleton id={id} data={{ name }} remember={remember}>
+            {(u) => <p>{u.name}</p>}
+          </Skeleton>
+        ) : (
+          <SkeletonSuspense id={id} remember={remember}>
+            <p>{name}</p>
+          </SkeletonSuspense>
+        );
+      render(ui("Ada", "profile"));
+      await until(() => expect(recallStored("profile")).not.toBeNull());
+      render(ui("Grace Hopper", "profile", false));
+      expect(recallStored("profile")).toBeNull();
+      await wait(900);
+      act(() => root!.render(null));
+      expect(recallStored("profile")).toBeNull();
+
+      render(ui("Ada", "first"));
+      await until(() => expect(recallStored("first")).not.toBeNull());
+      const first = recallStored("first");
+      render(ui("Grace Hopper, at some length", "second"));
+      await until(() => expect(recallStored("second")).not.toBeNull());
+      expect(recallStored("first")).toBe(first);
+    },
+  );
+
   it("lets a skeleton overrule its provider", () => {
     render(ui(false, true));
+    forgetShapes({ persisted: false });
     expect(stored()).not.toBeNull();
   });
 });

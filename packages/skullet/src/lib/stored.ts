@@ -1,0 +1,515 @@
+import { ATTR_BLOCK, ATTR_IGNORE, ATTR_OWN } from "./constants";
+import { filler, letterer, SHORT, widthOf } from "./filler";
+import {
+  cloneSized,
+  isButton,
+  MEDIA,
+  pin,
+  REMOVED,
+  sanitize,
+} from "./snapshot";
+import { standIn, type Vocabulary, vocabularyOf } from "./vocabulary";
+
+const SPREAD = 0.1; // How far a stored width strays from the real one, either way
+const BUCKET = 0.5; // Stored widths are rounded to this many em, about a character
+const REACH = 0.25; // The furthest a width may stray to wrap to as many lines as the real text
+const ROUNDS = 16; // Nudges towards that
+const TRIES = 4; // Fresh sets of widths, when one can't be made to fit
+const MAX_LENGTH = 20_000;
+const MAX_EM = 3_000; // Of text in a shape, about a thousand words: WebKit takes four times as long over twice as many
+const BREAK = 25; // Em a typed break counts for there, as lines cost more than letters
+const EXACT = 3; // Up to this many typed breaks are stored as they are; any more are only roughly counted
+
+// Attributes that size a box by themselves; media and fields are pinned to theirs as well
+const NUMBERS =
+  /^(width|height|colspan|rowspan|span|border|cellpadding|cellspacing|size)$/;
+const FLAGS = new Set([
+  "hidden",
+  "open",
+  "multiple",
+  "nowrap",
+  "href",
+  "popover",
+  ATTR_OWN,
+  ATTR_IGNORE,
+  ATTR_BLOCK,
+]);
+
+// Only properties whose values are numbers, colours and keywords: none takes a name of the author's
+const LAYOUT =
+  /^(display|position|float|clear|box-sizing|((min|max)-)?(width|height|inline-size|block-size)|(margin|padding|inset|border|overflow|outline|flex|grid|align|justify|place|word|white-space|column|-webkit-(line-clamp|box|border))(-.+)?|columns|top|right|bottom|left|order|gap|row-gap|aspect-ratio|font-(size|weight|style|stretch)|line-height|letter-spacing|text-(align|indent|transform|overflow|wrap(-.+)?)|vertical-align|transform|transform-origin|translate|scale|rotate|zoom|opacity|visibility|background(-(color|clip|size))?|box-shadow|z-index|direction|writing-mode|table-layout|object-fit|hyphens|tab-size|line-clamp|contain|container-type|contain-intrinsic-.+)$/;
+const NAMED =
+  /["'\\[]|(url|image(-set)?|src|element|attr|env|paint)\(|var\([^,)]*, *[a-z]/i;
+const PLAIN =
+  /^(-?[\d.]+(px|r?em|%|fr|ch|ex|lh|s?v[whib]|[dl]v[whib]|deg|turn|m?s)?|#[\da-f]{3,8}|(rgb|hsl|ok?lch|ok?lab|lch|lab|hwb)a?\([-\d\s.,%/deg]+\))$/i;
+
+/** The inline styles that lay an element out, less anything that could name a person, a file or a page. */
+function layoutStyle(from: CSSStyleDeclaration, words: Vocabulary): string {
+  const { style } = document.createElement("span");
+  const known = (value: string) =>
+    !NAMED.test(value) &&
+    (value.match(/--[\w-]+/g) ?? []).every(words.hasProperty);
+
+  // Whole declarations first: a shorthand holding `var()` has no longhands to read
+  style.cssText = from.cssText
+    .split(/;(?![^(]*\))/)
+    .filter(
+      (part) => !part.includes("var(") || known(part.replace(/^\s*--/, "")),
+    )
+    .join(";");
+  for (const name of [...style]) {
+    const value = style.getPropertyValue(name);
+    const kept = name.startsWith("--")
+      ? PLAIN.test(value) && words.hasProperty(name)
+      : LAYOUT.test(name) &&
+        known(value) &&
+        // Lines and areas of a grid can be named
+        !(
+          /^grid-.+(start|end)$/.test(name) &&
+          /^$|[a-z]/i.test(value.replace(/auto|span/g, "0"))
+        );
+    if (!kept) style.removeProperty(name);
+  }
+  return style.cssText;
+}
+
+/** Leaves `copy` only what the page's CSS selects by and what sizes a box. */
+function scrub(original: Element, copy: HTMLElement, words: Vocabulary) {
+  const style = copy.style ? layoutStyle(copy.style, words) : "";
+  copy.removeAttribute("style");
+  for (const { name, value } of [...copy.attributes]) {
+    const tests = words.testsFor(name);
+    const hits = tests.filter((test) => copy.matches(test));
+    let kept: string | undefined;
+    if (name === "class") {
+      kept = value
+        .split(/\s+/)
+        .filter((token) => words.has(`.${token}`))
+        .join(" ");
+    } else if (name === "id" && words.has(`#${value}`)) kept = value;
+    else if (
+      (NUMBERS.test(name) && /^\d{1,4}%?$/.test(value)) ||
+      (name === "aria-hidden" && value === "true") ||
+      (name === "value" && isButton(copy)) // Only the letter `sanitize` left
+    ) {
+      kept = value;
+    } else if (name === "dir") kept = getComputedStyle(original).direction;
+    // As the browser reads it: one of its own kinds, whose margins differ
+    else if (name === "type" && copy.localName === "input") {
+      kept = (original as HTMLInputElement).type;
+    } else if (FLAGS.has(name) && value !== "false") kept = "";
+
+    if (tests.length) {
+      kept ??= NUMBERS.test(name) ? "0" : ""; // A drawing logs an error for an empty size
+      copy.setAttribute(name, kept);
+      if (tests.some((test) => copy.matches(test) !== hits.includes(test))) {
+        kept = standIn(hits, kept);
+      }
+    }
+    if (words.has(`@${name}`)) {
+      const style = getComputedStyle(original);
+      const em = approximate(widthOf(value, style));
+      kept = filler(em, 0, letterer()(style));
+    }
+    if (kept || (kept === "" && name !== "class"))
+      copy.setAttribute(name, kept);
+    else copy.removeAttribute(name);
+  }
+  if (style) copy.setAttribute("style", style);
+}
+
+function standInFor(original: Element, copy: HTMLElement) {
+  const stand = copy.ownerDocument.createElement("span");
+  for (const { name, value } of copy.attributes)
+    stand.setAttribute(name, value);
+  const { display } = getComputedStyle(original);
+  stand.style.display = display;
+  if (original.shadowRoot) {
+    pin(original, stand);
+    stand.style.display = display.replace(/^inline$/, "inline-block");
+    stand.setAttribute(ATTR_BLOCK, "");
+    stand.textContent = "\ufeff"; // Takes no room, but sits it on the line as its own text did
+  } else {
+    stand.append(...copy.childNodes);
+  }
+  return stand;
+}
+
+const bucket = (em: number) => Math.max(1, Math.round(em / BUCKET)) * BUCKET;
+const floor = (em: number) => Math.max(1, Math.floor(em / BUCKET)) * BUCKET;
+const stray = () => 1 + SPREAD * (2 * Math.random() - 1);
+const approximate = (em: number) => bucket(em * stray());
+
+function approximateBreaks(count: number, before: number) {
+  if (count <= EXACT) return count;
+  const most = Math.max(1, Math.round(count * SPREAD));
+  if (before && Math.abs(before - count) <= most) return before;
+  return count - most + Math.floor(Math.random() * (2 * most + 1));
+}
+
+/** Text on the page, up to the next element, and the rough numbers stored for it. */
+type Run = {
+  nodes: Text[];
+  copy: Text;
+  trial?: Text;
+  real: number;
+  em: number;
+  breaks: number;
+  whole?: boolean;
+  /** How much taller each line may be than a generic word's. */
+  taller: number;
+};
+
+/** A control or a custom element as wide as its own text, and the rough width stored for it. */
+type Box = { copy: HTMLElement; real: number; em: number };
+
+const hugsText = (element: Element) =>
+  !!element.shadowRoot ||
+  element.localName === "select" ||
+  isButton(element) ||
+  getComputedStyle(element).getPropertyValue("field-sizing") === "content";
+
+function loosen(original: Element, copy: HTMLElement): Box | null {
+  const { width, height } = original.getBoundingClientRect();
+  if (!width) return null;
+  const { style } = copy;
+  for (const name of ["width", "max-width", "aspect-ratio"]) {
+    style.removeProperty(name);
+  }
+  style.height = `${height}px`;
+  const parent = original.parentElement!;
+  const { paddingLeft, paddingRight } = getComputedStyle(parent);
+  const room =
+    parent.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+  const fills = Math.abs(width - room) < 1;
+  style.width = fills ? "100%" : "0";
+  style.maxWidth = "100%";
+  const real = width / parseFloat(getComputedStyle(original).fontSize);
+  return fills ? null : { copy, real, em: 0 };
+}
+
+const textsIn = (root: Node) => {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const texts: Text[] = [];
+  while (walker.nextNode()) {
+    const text = walker.currentNode as Text;
+    if (text.data.trim()) texts.push(text);
+  }
+  return texts;
+};
+
+// Glyphs that can come from a font of their own, with lines of its own height
+const FOREIGN = /[^\p{sc=Latin}\p{sc=Common}]|\p{Extended_Pictographic}/u;
+
+const keepsBreaks = (style: CSSStyleDeclaration) =>
+  /pre|break-spaces/.test(style.whiteSpace);
+
+const WHOLE = /^[^\s\-/?\u2010-\u2015\u00ad\u200b]+$/; // Nowhere a browser would break it
+
+type Size = {
+  em: number;
+  breaks: number;
+  /** One word, which can't wrap and so holds its box open: said only where its length says otherwise. */
+  whole?: boolean;
+};
+
+const write = ({ em, breaks, whole }: Size) =>
+  `${em}${whole === undefined ? "" : whole ? "!" : "~"}${breaks ? `/${breaks}` : ""}`;
+
+const read = (text: string) => {
+  const [em, breaks] = text.split("/");
+  return {
+    em: parseFloat(em!) || 0,
+    breaks: parseInt(breaks ?? "") || 0,
+    whole: em!.includes("!") || (em!.includes("~") ? false : undefined),
+    lead: /^\s/.test(text) ? " " : "",
+    trail: /\s$/.test(text) ? " " : "",
+  };
+};
+
+const sizes = new WeakMap<Text, ReturnType<typeof read>>();
+const sizeOf = (text: Text) => sizes.get(text) ?? read(text.data);
+const styleOf = (text: Node) => getComputedStyle(text.parentElement!);
+
+/** Puts generic words in place of every width in a stored shape, in the fonts it now has; true if any changed. */
+export function fillStored(root: HTMLElement): boolean {
+  const texts = textsIn(root);
+  const lettersOf = letterer();
+  let room = MAX_EM * 1.5; // Storage can hold anything by now
+  const filled = texts.map((text) => {
+    const size = sizeOf(text);
+    sizes.set(text, size);
+    const style = styleOf(text);
+    const em = Math.min(size.em, room);
+    const breaks = Math.min(size.breaks, Math.floor(room / BREAK));
+    room = Math.max(0, room - em - breaks * BREAK);
+    const words = filler(em, breaks, lettersOf(style), size.whole);
+    return {
+      text,
+      data: size.lead + words + size.trail,
+      wrapped: size.breaks > 0 && !keepsBreaks(style),
+    };
+  });
+  let changed = false;
+  for (const { text, wrapped, data } of filled) {
+    if (text.data !== data) {
+      text.data = data;
+      changed = true;
+    }
+    if (wrapped) {
+      const lines = document.createElement("span");
+      lines.style.whiteSpace = "pre-line";
+      text.replaceWith(lines);
+      lines.append(text);
+    }
+  }
+  return changed;
+}
+
+const blockOf = (text: Text, root: Element) => {
+  let element = text.parentElement!;
+  while (
+    element !== root &&
+    /^(inline|contents)$/.test(getComputedStyle(element).display)
+  ) {
+    element = element.parentElement!;
+  }
+  return element;
+};
+
+// By the text itself: a stretched box is as tall as its neighbours
+function linesOf(texts: Text[]) {
+  const range = document.createRange();
+  const rects: DOMRect[] = [];
+  for (const text of texts) {
+    range.selectNodeContents(text);
+    rects.push(...range.getClientRects());
+  }
+  rects.sort((a, b) => a.top - b.top);
+  let count = 0;
+  let bottom = -Infinity;
+  for (const rect of rects) {
+    if (!rect.height || rect.top + rect.height / 2 < bottom) continue;
+    count++;
+    bottom = rect.bottom;
+  }
+  const height = rects.length ? bottom - rects[0]!.top : 0;
+  return { count, height };
+}
+
+// Not a drawing's insides, which can reach out of its box
+const heightOf = (root: Element) => {
+  const boxes = Array.from(root.querySelectorAll("*:not(svg *)"), (element) =>
+    element.getBoundingClientRect(),
+  ).filter(({ height }) => height);
+  if (!boxes.length) return 0;
+  return (
+    Math.max(...boxes.map(({ bottom }) => bottom)) -
+    Math.min(...boxes.map(({ top }) => top))
+  );
+};
+
+/** Nudges each width until its words take the lines the real text does; false if the copy isn't laid out as the content is. */
+function settle(element: HTMLElement, html: string, runs: Run[]): boolean {
+  const trial = element.cloneNode(false) as HTMLElement;
+  trial.inert = true;
+  trial.innerHTML = html;
+  const { width } = getComputedStyle(element);
+  trial.style.cssText += `;position:absolute!important;visibility:hidden!important;width:${width}!important;height:auto!important;animation:none!important;transition:none!important`;
+
+  const texts = textsIn(trial);
+  const blocks = new Map<Element, Run[]>();
+  runs.forEach((run, i) => {
+    run.trial = texts[i]!;
+    const block = blockOf(run.nodes[0]!, element);
+    blocks.set(block, [...(blocks.get(block) ?? []), run]);
+  });
+  const groups = Array.from(blocks.values(), (of) => ({
+    of,
+    wraps: !/^(pre|nowrap)$/.test(styleOf(of[0]!.nodes[0]!).whiteSpace),
+    want: linesOf(of.flatMap(({ nodes }) => nodes)),
+  }));
+  const height = heightOf(element);
+
+  element.after(trial);
+  let missed = 0;
+  for (let round = 0; round < ROUNDS; round++) {
+    for (const { trial, em, breaks } of runs) {
+      sizes.set(trial!, { ...sizeOf(trial!), em, breaks });
+    }
+    fillStored(trial);
+    let settled = true;
+    missed = 0;
+    for (const { want, of, wraps } of groups) {
+      const have = linesOf(of.map(({ trial }) => trial!));
+      const taller = Math.max(...of.map((run) => run.taller));
+      missed += taller * want.count;
+      if (of.some((run) => run.breaks)) {
+        missed += Math.abs(have.height - want.height);
+      }
+      const over = Math.sign(have.count - want.count);
+      const single = want.count === 1;
+      if (!over || !wraps) continue;
+      settled = false;
+      for (const run of of) {
+        const step = 1 - over * (0.01 + Math.random() * 0.06);
+        const moved = bucket(run.em * step);
+        const next =
+          moved === run.em ? Math.max(BUCKET, run.em - over * BUCKET) : moved;
+        const reach = Math.max(run.real * REACH, BUCKET);
+        if (single || Math.abs(next - run.real) <= reach) run.em = next;
+      }
+    }
+    if (settled) break;
+    // A line can be pushed over by one beside it, so none on a single line stays wider than it was
+    if (round > 2) {
+      for (const { want, of } of groups) {
+        if (want.count !== 1) continue;
+        for (const run of of) run.em = Math.min(run.em, floor(run.real));
+      }
+    }
+  }
+  const miss = Math.abs(heightOf(trial) - height);
+  trial.remove();
+  return miss <= missed + 1;
+}
+
+/**
+ * The markup of `element` to keep across visits, or null if it can't be copied well: its structure, the names
+ * the page's CSS selects by, its inline layout, and about how wide each text is. `before` is what's stored now.
+ */
+export function store(
+  element: HTMLElement,
+  before: () => string | undefined = () => undefined,
+): string | null {
+  // Too many elements to fit: each is at least `<p></p>`, but for these and what media holds, which isn't kept
+  const least = element.querySelectorAll(
+    `*:not(br, hr, wbr, ${REMOVED}, :is(${[...MEDIA]}) *)`,
+  ).length;
+  if (least * 7 > MAX_LENGTH) return null;
+
+  const words = vocabularyOf(element);
+  const { clone, pairs } = cloneSized(element);
+  sanitize(clone);
+  const boxes: Box[] = [];
+  for (const [a, b] of pairs) {
+    if (!clone.contains(b)) continue;
+    if (b.nodeType === Node.COMMENT_NODE) (b as Comment).remove();
+    if (b.nodeType !== Node.ELEMENT_NODE) continue;
+    const { localName } = b as Element;
+    if (MEDIA.has(localName) && localName !== "picture") {
+      (b as Element).replaceChildren();
+    }
+    scrub(a as Element, b as HTMLElement, words);
+    let copy = b as HTMLElement;
+    // In the page again, one would run
+    if (customElements.get(localName)) {
+      copy = standInFor(a as Element, copy);
+      (b as Element).replaceWith(copy);
+    }
+    const box = hugsText(a as Element) && loosen(a as Element, copy);
+    if (box) boxes.push(box);
+  }
+
+  // Too long even with no text in it, so none is worth measuring
+  if (
+    clone.innerHTML.replace(/<br>/g, "").replace(/>[^<]+/g, ">").length >
+    MAX_LENGTH
+  ) {
+    return null;
+  }
+
+  const runs: Run[] = [];
+  for (const [a, b] of pairs) {
+    if (b.nodeType !== Node.TEXT_NODE || !clone.contains(b)) continue;
+    const copy = b as Text;
+    const between: Element[] = [];
+    let previous = copy.previousSibling;
+    while (previous?.nodeName === "BR") {
+      between.push(previous as Element);
+      previous = previous.previousSibling;
+    }
+    const last = runs.at(-1);
+    const typed = keepsBreaks(styleOf(a))
+      ? copy.data.split("\n").length - 1
+      : 0;
+    if (last && last.copy === previous) {
+      // Breaks inside a text are counted, never placed; frameworks also split one text over several nodes
+      last.copy.data += (between.length ? " " : "") + copy.data;
+      last.breaks += between.length + typed;
+      last.nodes.push(a as Text);
+      for (const node of between) node.remove();
+      copy.remove();
+    } else {
+      const nodes = [a as Text];
+      runs.push({
+        nodes,
+        copy,
+        real: 0,
+        em: 0,
+        breaks: typed,
+        taller: 0,
+      });
+    }
+  }
+
+  const texts = runs.filter(({ copy, breaks }) => {
+    if (copy.data.trim()) return true;
+    copy.data = "\n".repeat(breaks) || " "; // Between elements a break is markup, like a <br>
+    return false;
+  });
+  const typed = texts.map(({ breaks }) => breaks);
+  let size = 0;
+  for (const run of texts) {
+    const style = styleOf(run.nodes[0]!);
+    const text = run.copy.data.replace(/\s+/g, " ").trim();
+    const foreign = FOREIGN.test(text);
+    run.real = widthOf(text, style);
+    if (run.real > SHORT) {
+      run.whole = (!run.breaks && !foreign && WHOLE.test(text)) || undefined;
+    } else if (linesOf(run.nodes).count > run.breaks + 1) run.whole = false;
+    run.taller =
+      style.lineHeight === "normal" && foreign ? parseFloat(style.fontSize) : 0;
+    size += run.real + run.breaks * BREAK;
+    if (size > MAX_EM) return null;
+  }
+
+  const marked = () => {
+    for (const { copy, em } of boxes) copy.style.width = `${em}em`;
+    for (const run of texts) {
+      const { data } = run.copy;
+      run.copy.data = `${/^\s/.test(data) ? " " : ""}${write(run)}${/\s$/.test(data) ? " " : ""}`;
+    }
+    return clone.innerHTML;
+  };
+
+  const last = before() ?? "";
+  const lastTexts = (last.match(/(^|>)\s*\d[^<]*/g) ?? []).map((text) =>
+    read(text.replace(/^>/, "")),
+  );
+  const lastBoxes = Array.from(
+    last.matchAll(/[^-]width: ([\d.]+)em; max-width: 100%/g),
+    ([, em]) => parseFloat(em!),
+  );
+  // Kept while it's still within reach, so saving again and again can't average the offset away
+  const keptOr = (em: number | undefined, real: number) =>
+    em && Math.abs(em - real) <= Math.max(real * REACH, BUCKET) + BUCKET / 2
+      ? em
+      : approximate(real);
+
+  for (let again = 0; again < TRIES; again++) {
+    boxes.forEach((box, i) => {
+      box.em = keptOr(again ? 0 : lastBoxes[i], box.real);
+      // A row can be exactly as wide as what's in it
+      if (again > 1) box.em = Math.min(box.em, floor(box.real));
+    });
+    texts.forEach((run, i) => {
+      run.em = keptOr(again ? 0 : lastTexts[i]?.em, run.real);
+      run.breaks = approximateBreaks(typed[i]!, lastTexts[i]?.breaks ?? 0);
+    });
+    const html = marked();
+    if (html.length > MAX_LENGTH) return null;
+    if (settle(element, html, texts)) return marked();
+  }
+  return null;
+}

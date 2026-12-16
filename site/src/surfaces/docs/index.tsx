@@ -471,10 +471,14 @@ Avatar.Skeleton = () => <SkeletonBox width={40} height={40} radius="50%" />;`}
 
     <Section id="memory" title="Memory">
       <p>
-        A reveal remembers the shape it showed, so its next skeleton is exact.
-        Within a visit it keeps the real content; across visits, only the
-        layout, in <code>localStorage</code>. Pass an <code>id</code> to key it,
-        or Skullet keys it by the page and the markup.
+        A reveal remembers the shape it showed for its next skeleton. Within a
+        visit it keeps the real content, in memory, and is exact. Across visits{" "}
+        <code>localStorage</code> holds the layout: each text is a rough width
+        and a count of its typed line breaks (rough above three), drawn back as
+        generic words. The structure, inline sizes, and the classes and
+        attributes your CSS selects by are kept as written, so a status in a
+        class name can be read there. Pass an <code>id</code> to key it, or
+        Skullet keys it by the page and the markup.
       </p>
       <CodeBlock
         code={`<Skeleton id="inbox" data={messages}>
@@ -485,9 +489,10 @@ Avatar.Skeleton = () => <SkeletonBox width={40} height={40} radius="50%" />;`}
         <p>
           Shapes stay in <code>localStorage</code> after sign-out, so the next
           person on the device would see the outline of the last one’s inbox.
-          Call <code>forgetShapes()</code> on sign-out to clear them. To
-          remember nothing, set <code>remember={"{false}"}</code> on the
-          provider or a skeleton.
+          Call <code>forgetShapes()</code> on sign-out, once your data is
+          cleared, to forget them here and in every other open tab. To remember
+          nothing, set <code>remember={"{false}"}</code> on the provider or a
+          skeleton.
         </p>
       </Callout>
     </Section>

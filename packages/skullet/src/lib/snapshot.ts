@@ -1,8 +1,7 @@
-import { textContext } from "./canvas";
 import { ATTR_COVERED, MEDIA_TAGS } from "./constants";
 
-const MEDIA = new Set(MEDIA_TAGS);
-const REMOVED = "script, noscript, template, base, meta, link";
+export const MEDIA = new Set(MEDIA_TAGS);
+export const REMOVED = "script, noscript, template, base, meta, link";
 const REPLACED = new Set(["iframe", "object", "embed"]);
 const STRIPPED = new Set([
   "src",
@@ -21,36 +20,11 @@ const STRIPPED = new Set([
 export const fill = (value: string) =>
   value.replace(/[A-Z]/g, "X").replace(/[a-z]/g, "x").replace(/\d/g, "0");
 
-// Filler has different glyphs to the text it replaces; letter-spacing makes up the difference, so it wraps the same
-function fillText(original: Text, copy: Text) {
-  const filled = fill(copy.data);
-  copy.data = filled;
+export const isButton = (element: Element) =>
+  element.localName === "input" &&
+  /^(button|submit|reset)$/.test((element as HTMLInputElement).type);
 
-  const parent = original.parentElement;
-  const context = textContext();
-  if (!parent || !context || !filled.trim()) return;
-
-  const style = getComputedStyle(parent);
-  context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-  const shape = (value: string) => {
-    const collapsed = value.replace(/\s+/g, " ");
-    if (style.textTransform === "uppercase") return collapsed.toUpperCase();
-    if (style.textTransform === "lowercase") return collapsed.toLowerCase();
-    return collapsed;
-  };
-
-  const target = context.measureText(shape(original.data)).width;
-  const current = context.measureText(shape(filled)).width;
-  const delta = (target - current) / shape(filled).length;
-  if (Math.abs(delta) < 0.01) return;
-
-  const span = document.createElement("span");
-  span.style.letterSpacing = `${(parseFloat(style.letterSpacing) || 0) + delta}px`;
-  copy.replaceWith(span);
-  span.append(copy);
-}
-
-function sanitize(root: ParentNode) {
+export function sanitize(root: ParentNode) {
   for (const element of root.querySelectorAll(REMOVED)) element.remove();
 
   for (const element of root.querySelectorAll("*")) {
@@ -72,6 +46,8 @@ function sanitize(root: ParentNode) {
     }
 
     if (element.localName === "img") element.setAttribute("alt", "");
+    // With no label it sits on another baseline, and a line of it is another height
+    if (isButton(element)) element.setAttribute("value", "x");
   }
 
   for (const source of root.querySelectorAll("video source, picture source")) {
@@ -82,54 +58,73 @@ function sanitize(root: ParentNode) {
 // Chromium never frees an <img> cloned into the live document and then stripped of its src
 let inert: Document | undefined;
 
-/** The markup in `root`, safe to keep: no scripts, handlers or media sources; `filler` replaces its text too. */
-export function serialize(root: HTMLElement, filler: boolean): string {
+/** A copy of `root` with its media at their sizes, and each node of it beside the one it copies. */
+export function cloneSized(root: HTMLElement) {
   inert ??= document.implementation.createHTMLDocument("");
   const clone = inert.importNode(root, true);
-  const show = NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT;
+  const show =
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT | NodeFilter.SHOW_COMMENT;
   const original = document.createTreeWalker(root, show);
   const copy = document.createTreeWalker(clone, show);
-
-  const texts: [Text, Text][] = [];
-  const media: [Element, HTMLElement][] = [];
+  const pairs: [original: Node, copy: Node][] = [];
   while (original.nextNode() && copy.nextNode()) {
-    const a = original.currentNode;
-    const b = copy.currentNode;
-    if (a.nodeType === Node.TEXT_NODE) {
-      if (filler) texts.push([a as Text, b as Text]);
-    } else if (
-      MEDIA.has((a as Element).localName) ||
-      REPLACED.has((a as Element).localName)
-    ) {
-      media.push([a as Element, b as HTMLElement]);
-    }
+    pairs.push([original.currentNode, copy.currentNode]);
   }
 
-  // Applied after the walk, which would lose its place in a tree changing under it
-  for (const [a, b] of media) {
-    const rect = a.getBoundingClientRect();
-    b.style.boxSizing = "border-box";
-    b.style.width = `${rect.width}px`;
-    if (rect.width && rect.height) {
-      // Its proportions, not its pixels: restored somewhere narrower, it scales down as the real one would
-      b.style.maxWidth = "100%";
-      b.style.height = "auto";
-      b.style.aspectRatio = `${rect.width} / ${rect.height}`;
-    } else {
-      b.style.height = `${rect.height}px`;
+  for (const [a, b] of pairs) {
+    if (MEDIA.has((a as Element).localName) || isReplaced(a)) {
+      pin(a as Element, b as HTMLElement);
     }
   }
-  for (const [a, b] of texts) fillText(a, b);
+  return { clone, pairs };
+}
 
+const isReplaced = (node: Node) => REPLACED.has((node as Element).localName);
+
+/** Holds `b` to the size of `a`. */
+export function pin(a: Element, b: HTMLElement) {
+  const rect = a.getBoundingClientRect();
+  b.style.boxSizing = "border-box";
+  b.style.width = `${rect.width}px`;
+  if (rect.width && rect.height) {
+    // Its proportions, not its pixels: restored somewhere narrower, it scales down as the real one would
+    b.style.maxWidth = "100%";
+    b.style.height = "auto";
+    b.style.aspectRatio = `${rect.width} / ${rect.height}`;
+  } else {
+    b.style.height = `${rect.height}px`;
+  }
+}
+
+/** The markup in `root`, safe to draw from: no scripts, handlers or media sources. Its text is real, so it's for memory only. */
+export function serialize(root: HTMLElement): string {
+  const { clone } = cloneSized(root);
   sanitize(clone);
   return clone.innerHTML;
 }
 
-export function restore(html: string): DocumentFragment {
+/** Markup to draw from. `stored` is from an earlier visit, so anything could have written it: nothing in it may load. */
+export function restore(html: string, stored = false): DocumentFragment {
   const template = document.createElement("template");
   template.innerHTML = html;
-  sanitize(template.content);
-  return template.content;
+  const { content } = template;
+  sanitize(content);
+  if (!stored) return content;
+  for (const drawn of content.querySelectorAll("svg, style")) {
+    drawn.replaceChildren();
+  }
+  for (const element of content.querySelectorAll("*")) {
+    for (const { name, value } of [...element.attributes]) {
+      if (
+        /(url|src|image|image-set)\(/i.test(value) ||
+        (name === "style" && value.includes("\\")) ||
+        (value && /^(background|(.*:)?href)$/i.test(name))
+      ) {
+        element.removeAttribute(name);
+      }
+    }
+  }
+  return content;
 }
 
 const signature = (element: Element, depth: number): string =>
@@ -144,7 +139,7 @@ const signature = (element: Element, depth: number): string =>
     })
     .join(",");
 
-const hash = (value: string) => {
+export const hash = (value: string) => {
   let h = 5381;
   for (let i = 0; i < value.length; i++) h = (h * 33) ^ value.charCodeAt(i);
   return (h >>> 0).toString(36);

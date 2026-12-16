@@ -92,16 +92,22 @@ const Content = ({
   onReveal?: () => void;
 }) => {
   const ref = React.useRef<HTMLDivElement>(null);
+  const memory = React.useRef<Memory | null>(null);
   const mode = useReveal();
 
   useIsomorphicLayoutEffect(() => {
     if (!ref.current) return;
     const arrival = fadeIn(ref.current, mode, { initial: !waited.current });
     if (waited.current && onReveal) arrival.then(onReveal);
-    const memory = new Memory(ref.current, { id, remember });
-    return () => memory.destroy();
+    const current = new Memory(ref.current, { id, remember });
+    memory.current = current;
+    return () => current.destroy();
     // Mount only — React keeps resolved content mounted, hiding it if it suspends again
   }, []);
+
+  useIsomorphicLayoutEffect(() => {
+    memory.current?.update({ id, remember });
+  }, [id, remember]);
 
   return (
     <div ref={ref} {...{ [ATTR_PANE]: "" }}>

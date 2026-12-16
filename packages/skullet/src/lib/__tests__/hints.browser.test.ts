@@ -10,8 +10,11 @@ const frames = async () => {
     await new Promise((resolve) => requestAnimationFrame(resolve));
   }
 };
-// Past Memory's save delay
-const saved = () => wait(350);
+// Past Memory's save delay, without waiting for idle to store it
+const saved = async () => {
+  await wait(350);
+  forgetShapes({ persisted: false });
+};
 
 const mount = (html: string) => {
   const element = document.body.appendChild(document.createElement("div"));

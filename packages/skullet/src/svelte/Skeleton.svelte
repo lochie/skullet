@@ -23,6 +23,7 @@
     type MemoryOptions,
     type PaneBox,
     type RevealMode,
+    shapeEra,
   } from '../lib';
 
   type Props = {
@@ -101,9 +102,9 @@
   const remember = $derived(props.remember ?? config.remember);
 
   // The last data shown, so a reload's skeleton has its exact shape — of the same `id` only
-  let last: { id?: string; data: T } | null = null;
+  let last: { id?: string; data: T; era: number } | null = null;
   $effect(() => {
-    if (data != null) last = { id: props.id, data };
+    if (data != null) last = { id: props.id, data, era: shapeEra() };
   });
 
   // A snippet fed data has nothing to render without it, so that's a skeleton too
@@ -112,7 +113,10 @@
       (driven && data == null && !error && !props.empty),
   );
   const real = $derived(
-    data ?? (last && last.id === props.id ? last.data : null),
+    data ??
+      (last && last.id === props.id && last.era === shapeEra()
+        ? last.data
+        : null),
   );
   const shown = $derived(real ?? props.sample);
 
@@ -190,6 +194,7 @@
     const controller = new Memory(node, options);
     remembered = controller;
     return {
+      update: (next: MemoryOptions) => controller.update(next),
       destroy: () => {
         controller.destroy();
         if (remembered === controller) remembered = null;

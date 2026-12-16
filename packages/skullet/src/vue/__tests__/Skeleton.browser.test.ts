@@ -12,7 +12,7 @@ import { bonesIn, settle as settled } from "@skullet/test-cases";
 import { SkulletProvider } from "../config";
 import { Skeleton, SkeletonBox } from "../Skeleton";
 import { SkeletonSuspense } from "../Suspense";
-import { FADE_DURATION, forgetShapes } from "../../lib";
+import { FADE_DURATION, forgetShapes, recallStored } from "../../lib";
 
 type User = { name: string; bio: string };
 
@@ -48,6 +48,56 @@ afterEach(() => {
 });
 
 describe("remember", () => {
+  it.each(["Skeleton", "SkeletonSuspense"])(
+    "stores nothing once %s turns it off, and follows its id",
+    async (kind) => {
+      const id = ref("profile");
+      const name = ref("Ada");
+      const remember = ref<boolean | undefined>();
+      mount(() =>
+        kind === "Skeleton"
+          ? h(
+              Skeleton,
+              {
+                id: id.value,
+                data: { name: name.value },
+                remember: remember.value,
+              },
+              {
+                default: ({ data }: { data: { name: string } }) =>
+                  h("p", data.name),
+              },
+            )
+          : h(
+              SkeletonSuspense,
+              { id: id.value, remember: remember.value },
+              { default: () => h("p", name.value) },
+            ),
+      );
+      await vi.waitFor(
+        () => expect(recallStored("profile")).not.toBeNull(),
+        4000,
+      );
+      const first = recallStored("profile");
+      id.value = "second";
+      name.value = "Grace Hopper, at some length";
+      await vi.waitFor(
+        () => expect(recallStored("second")).not.toBeNull(),
+        4000,
+      );
+      expect(recallStored("profile")).toBe(first);
+
+      remember.value = false;
+      name.value = "Alan";
+      await nextTick();
+      expect(recallStored("second")).toBeNull();
+      await settled(900);
+      app!.unmount();
+      app = null;
+      expect(recallStored("second")).toBeNull();
+    },
+  );
+
   it("stores nothing when turned off", () => {
     mount(() =>
       h(
@@ -63,6 +113,31 @@ describe("remember", () => {
 });
 
 describe("Vue Skeleton", () => {
+  it.each([false, true])(
+    "drops the last data once shapes are forgotten, rendered again since: %s",
+    async (again) => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const user: Ref<User | null> = ref(ADA);
+      const label = ref("a");
+      const container = mount(() =>
+        h(
+          Skeleton,
+          { id: "profile", data: user.value, label: label.value },
+          { default: ({ data }: { data: User }) => card(data) },
+        ),
+      );
+      await settle();
+
+      forgetShapes();
+      if (again) label.value = "b";
+      await nextTick();
+      user.value = null;
+      await nextTick();
+      const ghost = container.querySelector("[skullet-loading]")!;
+      expect(ghost.textContent).not.toContain("Ada");
+    },
+  );
+
   it("crossfades from a measured skeleton to content without moving", async () => {
     const user: Ref<User | null> = ref(null);
     vi.spyOn(console, "warn").mockImplementation(() => {});

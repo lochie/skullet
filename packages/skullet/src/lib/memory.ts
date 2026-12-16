@@ -3,7 +3,14 @@ import { debugging, reportReveal } from "./debug";
 import { isDev, sampleFrom, warnOnce } from "./dev";
 import { takeLoadingSize } from "./ghost";
 import { changesSkeleton } from "./measure";
-import { forgetShape, rememberShape, trackShape } from "./shapes";
+import {
+  abandonShape,
+  forgetShape,
+  rememberShape,
+  shapeEra,
+  storeShapes,
+  trackShape,
+} from "./shapes";
 import { autoKey } from "./snapshot";
 
 export type MemoryOptions = {
@@ -22,23 +29,38 @@ const SAVE_DELAY = 250;
 
 /** Remembers the shape of shown content, so its next skeleton can be drawn from it. */
 export class Memory {
-  private key: string | null;
+  private key: string | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private mutations: MutationObserver;
-  private resize: ResizeObserver | null;
-  private untrack: () => void;
+  private mutations: MutationObserver | null = null;
+  private resize: ResizeObserver | null = null;
+  private size = ""; // As last saved
+  private untrack = () => {};
+  private era: number | undefined;
 
   constructor(
     private element: HTMLElement,
     private options: MemoryOptions = {},
   ) {
-    this.key = options.id ?? autoKey(element);
-    if (options.remember === false && this.key) forgetShape(this.key);
-    this.untrack = this.key
-      ? trackShape(this.key, () => this.save())
-      : () => {};
-
+    this.start();
     if (isDev || debugging(element)) this.check();
+  }
+
+  private start() {
+    const { element, options } = this;
+    this.key = options.id ?? autoKey(element);
+    if (options.remember === false) {
+      if (this.key) forgetShape(this.key);
+      return;
+    }
+
+    if (this.key) {
+      this.untrack = trackShape(this.key, {
+        save: () => this.save(),
+        stop: () => this.stop(),
+      });
+    }
+    // Once, after any forget in another tab is heard: what's shown now stays of its era
+    this.era ??= shapeEra();
     this.save();
 
     this.mutations = new MutationObserver((records) => {
@@ -53,9 +75,35 @@ export class Memory {
     this.resize =
       typeof ResizeObserver === "undefined"
         ? null
-        : new ResizeObserver(this.schedule);
+        : new ResizeObserver(() => {
+            // Its first report is of the size just saved
+            if (this.measure() !== this.size) this.schedule();
+          });
     this.resize?.observe(element);
     element.addEventListener("load", this.schedule, true);
+  }
+
+  private stop() {
+    clearTimeout(this.timer);
+    this.mutations?.disconnect();
+    this.resize?.disconnect();
+    this.element.removeEventListener("load", this.schedule, true);
+    this.untrack();
+    this.key = null;
+  }
+
+  /** Follows a new `id` or `remember`, once what they belong to is on screen. */
+  update(options: MemoryOptions) {
+    const { id, remember } = this.options;
+    if (options.id === id && options.remember === remember) return;
+    const { key } = this;
+    this.stop();
+    abandonShape(this.element);
+    // Its markup may have changed with them, and with it the key it was stored under
+    if (options.remember === false && key && options.id === id)
+      forgetShape(key);
+    this.options = options;
+    this.start();
   }
 
   private schedule = () => {
@@ -63,19 +111,26 @@ export class Memory {
     this.timer = setTimeout(() => this.save(), SAVE_DELAY);
   };
 
+  private measure() {
+    return `${this.element.offsetWidth} ${this.element.offsetHeight}`;
+  }
+
   save() {
     clearTimeout(this.timer);
     if (
       this.options.remember !== false &&
+      this.era === shapeEra() &&
       this.key &&
       this.element.isConnected &&
       this.element.offsetHeight
     ) {
+      this.size = this.measure();
       rememberShape(this.key, this.element);
     }
   }
 
   private check() {
+    const { key } = this;
     const { data, id, rendered, sample } = this.options;
     const name = id ? `<Skeleton id="${id}">` : "<Skeleton>";
 
@@ -86,7 +141,7 @@ export class Memory {
 
     if (before.guessed && rendered && !sample && data != null) {
       warnOnce(
-        `sample:${this.key}`,
+        `sample:${key}`,
         `${name} has no \`sample\`, so a first load guesses its shape${id ? "" : " and it can't be remembered"}. Pass this to make it exact:\n  sample={${JSON.stringify(sampleFrom(data))}}`,
       );
     }
@@ -128,13 +183,13 @@ export class Memory {
         .map((image) => image.currentSrc.split("/").pop() || "an image");
       if (unsized.length) {
         warnOnce(
-          `unsized:${this.key}`,
+          `unsized:${key}`,
           `${name}'s skeleton had no room for ${unsized.length === 1 ? "an image" : `${unsized.length} images`} (${unsized.slice(0, 3).join(", ")}${unsized.length > 3 ? ", …" : ""}), so the layout jumped when they loaded. Give each \`width\` and \`height\` attributes, or an \`aspect-ratio\`, so its space is known before it loads.`,
         );
         return;
       }
       warnOnce(
-        `jump:${this.key}`,
+        `jump:${key}`,
         before.guessed
           ? `${name}'s skeleton was ${before.width}×${before.height}px but its content is ${width}×${height}px, so the layout jumped on reveal. ${rendered ? "Pass `sample` data shaped like the real thing" : "Pass an `id` so its shape is remembered"}, and give images a size.`
           : `${name}'s skeleton was drawn from the data on screen (${before.width}×${before.height}px), but the new data is ${width}×${height}px, so the layout jumped on reveal. When new data adds to what's shown — another page of a list — give the addition a reveal of its own.`,
@@ -144,10 +199,7 @@ export class Memory {
 
   destroy() {
     this.save();
-    clearTimeout(this.timer);
-    this.mutations.disconnect();
-    this.resize?.disconnect();
-    this.element.removeEventListener("load", this.schedule, true);
-    this.untrack();
+    storeShapes(this.element);
+    this.stop();
   }
 }

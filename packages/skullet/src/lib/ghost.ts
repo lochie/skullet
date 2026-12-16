@@ -16,9 +16,10 @@ import { reportLoading } from "./debug";
 import { noteSkeleton } from "./plan";
 import { isDev, warnOnce } from "./dev";
 import { changesSkeleton, measureSkeleton } from "./measure";
-import { flushShapes, forgetShape, recallShape } from "./shapes";
+import { flushShapes, forgetShape, recallShape, recallStored } from "./shapes";
 import { drawSkeleton, shimmer } from "./shimmer";
 import { autoKey, restore } from "./snapshot";
+import { fillStored } from "./stored";
 import { addStyles, removeStyles } from "./styles";
 
 export type GhostOptions = {
@@ -114,6 +115,7 @@ export class Ghost {
   private layer: HTMLElement;
   private source: Source | null = null;
   private hadContent = false;
+  private stored = false; // Drawn from an earlier visit, its text only widths to fill
   private frame = 0;
   private stale = false;
   private measured = "";
@@ -178,17 +180,29 @@ export class Ghost {
     this.resize =
       typeof ResizeObserver === "undefined"
         ? null
-        : new ResizeObserver(this.check);
+        : new ResizeObserver(() => {
+            this.refill();
+            this.check();
+          });
     this.resize?.observe(root);
     root.addEventListener("load", this.schedule, true);
     addEventListener("resize", this.schedule);
     // Resolved already unless measuring found one to load, and Safari fires no `loadingdone`
     if (document.fonts?.status === "loading") {
-      document.fonts.ready.then(this.schedule);
+      document.fonts.ready.then(() => {
+        this.refill();
+        this.schedule();
+      });
     }
     // Whatever mounted it may have resized it since, before it's first painted
     this.check();
   };
+
+  // Words are counted out in the font on hand; as it changes they're recounted before paint, so nothing moves
+  private refill() {
+    if (!this.stored || this.root.closest(`[${ATTR_EXITING}]`)) return;
+    if (fillStored(this.snapshot)) this.stale = true;
+  }
 
   private schedule = () => {
     this.stale = true;
@@ -232,6 +246,7 @@ export class Ghost {
   private choose() {
     let next: Source = "fallback";
     let html: string | null = null;
+    let stored = false;
 
     // Re-shaping a skeleton already on screen would move the page — keep it
     const settled = this.options.exact || served.has(this.root);
@@ -246,6 +261,8 @@ export class Ghost {
       if (key) {
         flushShapes(key);
         html = recallShape(key);
+        stored = html === null;
+        html ??= recallStored(key);
       }
       if (html) next = "recall";
       else if (this.hadContent) next = "ghost";
@@ -253,7 +270,9 @@ export class Ghost {
 
     if (next !== this.source) {
       if (next === "recall" && html) {
-        this.snapshot.replaceChildren(restore(html));
+        this.snapshot.replaceChildren(restore(html, stored));
+        if (stored) fillStored(this.snapshot);
+        this.stored = stored;
       } else if (next === "fallback") {
         this.snapshot.innerHTML = FALLBACK;
         warnOnce(

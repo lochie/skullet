@@ -195,6 +195,10 @@ export const Pane = ({
   }, []);
 
   useIsomorphicLayoutEffect(() => {
+    if (memory) registry.get(id)?.memory?.update(memory);
+  }, [memory?.id, memory?.remember]);
+
+  useIsomorphicLayoutEffect(() => {
     if (!exiting || !ref.current) return;
     fadeOut(ref.current, registry.get(id)?.box).then(onExited);
     // Not on `onExited`, a fresh closure every render — refiring would restart the fade

@@ -210,6 +210,29 @@ describe("Skeleton", () => {
     expect(arrivingDurations()[0]).toBeLessThan(FADE_DURATION);
   });
 
+  it.each([false, true])(
+    "drops the last data once shapes are forgotten, rendered again since: %s",
+    async (again) => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const ada = { name: "Ada" };
+      const ui = (data: { name: string } | null) => (
+        <Skeleton id="profile" data={data}>
+          {(user) => <p>{user.name}</p>}
+        </Skeleton>
+      );
+
+      render(ui(ada));
+      await settle();
+      forgetShapes();
+      if (again) render(ui(ada));
+      render(ui(null));
+
+      expect(
+        container.querySelector("[skullet-ghost]")?.textContent,
+      ).not.toContain("Ada");
+    },
+  );
+
   it("draws from the last data only for the same id", () => {
     const ui = (id: string, user: User | null) => (
       <Skeleton id={id} data={user} sample={SAMPLE}>

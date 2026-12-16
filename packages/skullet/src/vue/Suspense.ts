@@ -5,6 +5,7 @@ import {
   onMounted,
   ref,
   Suspense,
+  watch,
   type PropType,
 } from "vue";
 import {
@@ -107,6 +108,11 @@ const Content = defineComponent({
       const { id, remember } = props;
       memory = new Memory(pane, { id, remember });
     });
+    watch(
+      () => [props.id, props.remember] as const,
+      ([id, remember]) => memory?.update({ id, remember }),
+      { flush: "post" },
+    );
     onBeforeUnmount(() => memory?.destroy());
 
     return () => h("div", { ref: element, [ATTR_PANE]: "" }, slots.default?.());

@@ -6,6 +6,7 @@ import {
   onBeforeMount,
   onBeforeUnmount,
   onMounted,
+  onUpdated,
   onUnmounted,
   ref,
   Transition,
@@ -34,6 +35,7 @@ import {
   shimmer,
   skeletonBoxStyle,
   type MemoryOptions,
+  shapeEra,
 } from "../lib";
 import { claimStub, useSkullet } from "./config";
 
@@ -134,6 +136,7 @@ const Content = defineComponent({
     onMounted(() => {
       if (element.value) memory = new Memory(element.value, props.memory);
     });
+    onUpdated(() => memory?.update(props.memory));
     onBeforeUnmount(() => memory?.destroy());
 
     return () => h("div", { ref: element }, slots.default?.());
@@ -164,7 +167,7 @@ export const Skeleton = defineComponent({
     const instance = getCurrentInstance();
     const config = useSkullet();
     // The last data shown, so a reload's skeleton has its exact shape — of the same `id` only
-    let last: { id?: string; data: unknown } | null = null;
+    let last: { id?: string; data: unknown; era: number } | null = null;
     // The pane on screen and the one before it, so content knows whether it replaced a skeleton
     let shown: string | null = null;
     let from: string | null = null;
@@ -175,7 +178,10 @@ export const Skeleton = defineComponent({
       const driven = !!instance?.vnode.props && "data" in instance.vnode.props;
       const data = props.data;
       const remember = props.remember ?? config.remember;
-      if (data != null) last = { id: props.id, data };
+      // Rendered again, the same data keeps its era: it may have been forgotten since
+      if (data != null && (last?.data !== data || last.id !== props.id)) {
+        last = { id: props.id, data, era: shapeEra() };
+      }
 
       const show = (value: unknown): VNodeChild =>
         driven
@@ -192,9 +198,16 @@ export const Skeleton = defineComponent({
       let key: string;
       let content: VNodeChild;
       if (loading) {
-        const previous = last as { id?: string; data: unknown } | null;
+        const previous = last as {
+          id?: string;
+          data: unknown;
+          era: number;
+        } | null;
         const real =
-          data ?? (previous && previous.id === props.id ? previous.data : null);
+          data ??
+          (previous && previous.id === props.id && previous.era === shapeEra()
+            ? previous.data
+            : null);
         key = "skeleton";
         content = slots.skeleton
           ? [

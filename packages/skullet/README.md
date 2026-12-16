@@ -283,8 +283,27 @@ In development, skullet warns when a skeleton and its content differ in size,
 and when data-driven content has no `sample` it logs one for you to paste, with
 your data's keys and lengths and every value replaced.
 
-Remembered shapes keep layout, never content: text is replaced with filler,
-and media sources and form values are dropped. Clear them on sign-out:
+Within a visit a shape keeps the real content, in memory. Across visits
+`localStorage` holds a rougher copy. Text, links, labels, media sources and form
+values are left out of it, but anyone who can read the device's storage can
+still see:
+
+- The markup's structure, so how many rows a list had.
+- Class names, ids and attributes your CSS selects by, as they're written there:
+  `.status-overdue` or `[data-plan="free"]` says what it says.
+- Sizes and colours in inline styles, exactly, whether written in your markup or
+  set by a script: a progress bar's `width: 73%` is stored as 73%. So is the size
+  of each image and field.
+- A rough width for each text and whether it's one long word, with a count of
+  the line breaks typed in it, rough above three.
+
+Text that wrapped can come back a line out at another width, and the reveal
+eases to the difference. A shape isn't stored if it holds more than about
+1,000 words, or if it depends on a stylesheet skullet can't read: one from
+another origin, linked without `crossorigin`.
+
+Clear them on sign-out, here and in every open tab. Clear your data first:
+content rendered again afterwards is remembered again.
 
 ```ts
 import { forgetShapes } from "skullet";

@@ -6,12 +6,14 @@ import Flipping from "./Flipping.svelte";
 import Harness from "./Harness.svelte";
 import Provided from "./Provided.svelte";
 import Promised from "./Promised.svelte";
+import Remembering from "./Remembering.svelte";
 import Unremembered from "./Unremembered.svelte";
 import {
   CASCADE_SPREAD,
   FADE_DURATION,
   forgetShapes,
   instant,
+  recallStored,
   SKELETON_DELAY,
   type RevealMode,
 } from "../../lib";
@@ -36,6 +38,35 @@ afterEach(() => {
 });
 
 describe("Svelte Skeleton", () => {
+  it("stores nothing once it's turned off, and follows its id", async () => {
+    const target = document.body.appendChild(document.createElement("div"));
+    app = mount(Remembering, { target });
+    const { set } = app as {
+      set: (next: {
+        user?: { name: string };
+        remember?: boolean;
+        id?: string;
+      }) => void;
+    };
+    await vi.waitFor(
+      () => expect(recallStored("profile")).not.toBeNull(),
+      4000,
+    );
+    const first = recallStored("profile");
+    set({ id: "second", user: { name: "Grace Hopper, at some length" } });
+    flushSync();
+    await vi.waitFor(() => expect(recallStored("second")).not.toBeNull(), 4000);
+    expect(recallStored("profile")).toBe(first);
+
+    set({ remember: false, user: { name: "Alan" } });
+    flushSync();
+    expect(recallStored("second")).toBeNull();
+    await settled(900);
+    unmount(app);
+    app = null;
+    expect(recallStored("second")).toBeNull();
+  });
+
   it("crossfades from a measured skeleton to content without moving", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const target = document.body.appendChild(document.createElement("div"));
@@ -70,6 +101,22 @@ describe("Svelte Skeleton", () => {
     expect(target.querySelector("[skullet-ghost]")?.textContent).toContain(
       "Ada Lovelace",
     );
+  });
+
+  it("drops the last data once shapes are forgotten", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const target = document.body.appendChild(document.createElement("div"));
+    app = mount(Harness, { target, props: {} });
+    const harness = app as { set: (user: typeof ADA | null) => void };
+    harness.set(ADA);
+    flushSync();
+    await settle();
+
+    forgetShapes();
+    harness.set(null);
+    flushSync();
+    const ghost = target.querySelector("[skullet-loading]")!;
+    expect(ghost.textContent).not.toContain("Ada");
   });
 
   it("takes its theme, reveal and label from SkulletProvider", async () => {

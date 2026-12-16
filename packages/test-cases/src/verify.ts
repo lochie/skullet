@@ -236,10 +236,16 @@ export function verifyRecall(
 ): Result {
   stageFor(testCase, stage);
   t.forgetShapes();
-  const reveal = new t.Reveal(stage, { id: `case:${testCase.label}` });
+  const id = `case:${testCase.label}`;
+  let reveal = new t.Reveal(stage, { id });
   const content = sizeOf(reveal.show(fragment(testCase.html)));
-  // Leaves only what was stored, with the text replaced
-  if (persisted) t.forgetShapes({ persisted: false });
+  if (persisted) {
+    // Gone before the visit is forgotten, or what's still shown is saved to memory again
+    reveal.destroy();
+    stage.replaceChildren();
+    t.forgetShapes({ persisted: false });
+    reveal = new t.Reveal(stage, { id });
+  }
 
   const loading = reveal.load();
   const failures = compare(sizeOf(loading), content);
