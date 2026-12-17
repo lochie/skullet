@@ -82,6 +82,7 @@ describe("Skeleton", () => {
     render(custom(false));
     // Both panes exist the moment the content lands: the skeleton leaves over the fade
     expect(panes()).toHaveLength(2);
+    await Promise.resolve();
     const content = [...panes()].find(
       (pane) => pane.textContent === "Hello there",
     )!;
@@ -200,6 +201,7 @@ describe("Skeleton", () => {
     await skeletonShown();
     fades.length = 0;
     render(ui(ADA));
+    await Promise.resolve();
     expect(arrivingDurations()).toEqual([FADE_DURATION]);
 
     await settle();
@@ -207,6 +209,7 @@ describe("Skeleton", () => {
     await skeletonShown();
     fades.length = 0;
     render(ui(ADA));
+    await Promise.resolve();
     expect(arrivingDurations()[0]).toBeLessThan(FADE_DURATION);
   });
 

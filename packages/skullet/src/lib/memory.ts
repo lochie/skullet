@@ -1,6 +1,7 @@
 import { ATTR_REVEAL } from "./constants";
 import { debugging, reportReveal } from "./debug";
 import { isDev, sampleFrom, warnOnce } from "./dev";
+import { readTogether } from "./fade";
 import { rejoin } from "./fields";
 import { takeLoadingSize } from "./ghost";
 import { changesSkeleton } from "./measure";
@@ -65,7 +66,7 @@ export class Memory {
     }
     // Once, after any forget in another tab is heard: what's shown now stays of its era
     this.era ??= shapeEra();
-    this.save();
+    readTogether(() => this.save());
 
     this.mutations = new MutationObserver((records) => {
       if (changesSkeleton(element, records)) this.schedule();

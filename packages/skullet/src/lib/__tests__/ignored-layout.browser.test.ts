@@ -111,7 +111,7 @@ it("still hides ignored text and media, and empty elements nothing ignores", () 
   ).toBe("hidden");
 });
 
-it("never fades an ignored line in over a sequenced reveal", () => {
+it("never fades an ignored line in over a sequenced reveal", async () => {
   const root = document.body.appendChild(document.createElement("div"));
   root.setAttribute("skullet-reveal", "");
   root.innerHTML = `<div skullet-pane><div skullet-loading><div skullet-ghost><p>One</p>${LINE}<p>Two</p></div></div></div>`;
@@ -125,6 +125,7 @@ it("never fades an ignored line in over a sequenced reveal", () => {
   root.append(arriving);
   fadeIn(arriving, "sequence");
   fadeOut(leaving);
+  await Promise.resolve();
   expect(getComputedStyle(arriving.querySelector("p + div + p")!).opacity).toBe(
     "0",
   );

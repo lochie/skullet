@@ -27,11 +27,12 @@ const stage = () => {
 
 const ROWS = `<p>One</p><p>Two</p><p>Three</p><p>Four</p>`;
 
-const reveal = (spec: RevealSpec, markup = ROWS) => {
+const reveal = async (spec: RevealSpec, markup = ROWS) => {
   const root = stage();
   const reveal = new Reveal(root, { reveal: spec });
   const skeleton = reveal.load(html(markup));
   const content = reveal.show(html(markup));
+  await Promise.resolve(); // Reveals are planned together, once everything landing has run
   return { root, reveal, skeleton, content };
 };
 
@@ -51,8 +52,8 @@ afterEach(() => {
 });
 
 describe("a reveal of your own", () => {
-  it("starts content from `enter`, on top of the fade", () => {
-    const { reveal: r, content } = reveal({
+  it("starts content from `enter`, on top of the fade", async () => {
+    const { reveal: r, content } = await reveal({
       order: "together",
       enter: { filter: "blur(6px)" },
     });
@@ -62,9 +63,9 @@ describe("a reveal of your own", () => {
     r.destroy();
   });
 
-  it("leaves out of `enter` anything that would move the page, and says so", () => {
+  it("leaves out of `enter` anything that would move the page, and says so", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { reveal: r, content } = reveal({
+    const { reveal: r, content } = await reveal({
       order: "together",
       enter: { height: "0px", marginTop: "20px", scale: "0.9" },
     });
@@ -130,11 +131,10 @@ describe("a reveal of your own", () => {
 
   it("times each piece by `order`, the same for content and bones", async () => {
     const order = vi.fn(() => 80);
-    const { reveal: r, root, content } = reveal({ order });
+    const { reveal: r, root, content } = await reveal({ order });
     const rows = content.querySelectorAll("p");
     for (const row of rows) expect(timing(row)!.delay).toBe(80);
 
-    await Promise.resolve();
     const bones = bonesIn(root);
     expect(bones.length).toBeGreaterThan(0);
     for (const bone of bones) expect(timing(bone)!.delay).toBe(80);
@@ -146,8 +146,8 @@ describe("a reveal of your own", () => {
     r.destroy();
   });
 
-  it("keeps a custom order's delays in bounds", () => {
-    const { reveal: r, content } = reveal({ order: () => 60_000 });
+  it("keeps a custom order's delays in bounds", async () => {
+    const { reveal: r, content } = await reveal({ order: () => 60_000 });
     expect(timing(content.querySelector("p")!)!.delay).toBe(1000);
     r.destroy();
   });
@@ -161,9 +161,8 @@ describe("a reveal of your own", () => {
       reveal: r,
       skeleton,
       content,
-    } = reveal({ wipe: { mask }, duration: 400 });
+    } = await reveal({ wipe: { mask }, duration: 400 });
     // Drawn as the reveal starts: a slow machine's frames can be far enough apart that the wipe gives way
-    await Promise.resolve();
     expect(content.style.getPropertyValue("mask-image")).toMatch(
       /^linear-gradient\(black \d+%, transparent 0%\)$/,
     );
@@ -184,11 +183,10 @@ describe("a reveal of your own", () => {
       reveal: r,
       skeleton,
       content,
-    } = reveal({
+    } = await reveal({
       wipe: { mask: () => "linear-gradient(black, transparent)" },
       duration: 200,
     });
-    await Promise.resolve();
     expect(content.style.getPropertyValue("mask-image")).not.toBe("");
 
     await wait(400);
@@ -199,7 +197,7 @@ describe("a reveal of your own", () => {
   });
 
   it("uses a wipe's own outgoing mask when it has one", async () => {
-    const { reveal: r, skeleton } = reveal({
+    const { reveal: r, skeleton } = await reveal({
       wipe: {
         mask: () => "linear-gradient(black, transparent)",
         out: () => "linear-gradient(transparent, white)",
@@ -207,7 +205,6 @@ describe("a reveal of your own", () => {
       duration: 400,
     });
     // Drawn as the reveal starts: a slow machine's frames can be far enough apart that the wipe gives way
-    await Promise.resolve();
     expect(skeleton.style.getPropertyValue("mask-image")).toBe(
       "linear-gradient(transparent, white)",
     );
@@ -216,7 +213,7 @@ describe("a reveal of your own", () => {
 
   it("runs a wipe's effect on the incoming pane only", async () => {
     const effect = vi.fn();
-    const { reveal: r, content } = reveal({
+    const { reveal: r, content } = await reveal({
       wipe: { mask: () => "none", effect },
     });
     await frame();
@@ -225,9 +222,9 @@ describe("a reveal of your own", () => {
     r.destroy();
   });
 
-  it("lets `choose` decide as content lands, the fields beside it filling the rest", () => {
+  it("lets `choose` decide as content lands, the fields beside it filling the rest", async () => {
     const choose = vi.fn(() => together);
-    const { reveal: r, content } = reveal({
+    const { reveal: r, content } = await reveal({
       enter: { filter: "blur(2px)" },
       choose,
     });
@@ -238,8 +235,8 @@ describe("a reveal of your own", () => {
     r.destroy();
   });
 
-  it("builds on a built-in", () => {
-    const { reveal: r, content } = reveal({
+  it("builds on a built-in", async () => {
+    const { reveal: r, content } = await reveal({
       ...smart,
       enter: { filter: "blur(2px)" },
     });
@@ -249,27 +246,25 @@ describe("a reveal of your own", () => {
   });
 
   it("holds a skeleton replacing content for `hold`", async () => {
-    const { reveal: r } = reveal({ order: "together", hold: 90 });
+    const { reveal: r } = await reveal({ order: "together", hold: 90 });
     await wait(FADE_DURATION + 50);
     const skeleton = r.load(html(ROWS));
     expect(timing(skeleton)!.delay).toBe(90);
     r.destroy();
   });
 
-  it("is instant with no duration", () => {
+  it("is instant with no duration", async () => {
     const {
       reveal: r,
       skeleton,
       content,
-    } = reveal({
+    } = await reveal({
       order: "together",
       duration: 0,
     });
     expect(content.getAnimations()).toHaveLength(0);
-    return Promise.resolve().then(() => {
-      expect(skeleton.style.opacity).toBe("0");
-      r.destroy();
-    });
+    expect(skeleton.style.opacity).toBe("0");
+    r.destroy();
   });
 
   it("keeps a leaving pane long enough for any spec", () => {

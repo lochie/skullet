@@ -85,6 +85,7 @@ describe("smart reveal", () => {
     reveal.load(html(`<p>Ada Lovelace</p>`));
     await wait(SKELETON_DELAY + 50);
     const content = reveal.show(html(`<p>Ada Lovelace</p>`));
+    await Promise.resolve();
 
     expect(timing(content)?.duration).toBe(FADE_DURATION);
     expect(fade(content.querySelector("p")!)).toBeUndefined();
@@ -95,6 +96,7 @@ describe("smart reveal", () => {
     reveal.load(html(LIST));
     await wait(SKELETON_DELAY + 50);
     const content = reveal.show(html(LIST));
+    await Promise.resolve();
 
     const rows = [...content.querySelectorAll("li")];
     const titles = rows.map((row) =>
@@ -119,6 +121,7 @@ describe("smart reveal", () => {
     reveal.load(html(tall));
     await wait(SKELETON_DELAY + 50);
     const content = reveal.show(html(tall));
+    await Promise.resolve();
 
     const last = content.querySelectorAll("li strong")[3]!;
     expect(last.getBoundingClientRect().top).toBeGreaterThan(innerHeight);
@@ -131,6 +134,7 @@ describe("smart reveal", () => {
     reveal.load(html(markup));
     await wait(SKELETON_DELAY + 50);
     const content = reveal.show(html(markup));
+    await Promise.resolve();
 
     expect(content.style.opacity).toBe("");
     expect(content.querySelector<HTMLElement>("img")!.style.opacity).toBe("0");
@@ -144,6 +148,7 @@ describe("smart reveal", () => {
     expect(timing(skeleton)).toBeUndefined(); // a first skeleton just shows
     await wait(10);
     const content = reveal.show(html(LIST));
+    await Promise.resolve();
     expect(timing(content)?.duration).toBe(FADE_DURATION);
   });
 
@@ -153,6 +158,7 @@ describe("smart reveal", () => {
     await wait(SKELETON_DELAY + 50);
     dispatchEvent(new PointerEvent("pointerdown"));
     const content = reveal.show(html(LIST));
+    await Promise.resolve();
 
     expect(fade(content.querySelector("strong")!)).toBeDefined();
   });
@@ -164,6 +170,7 @@ describe("smart reveal", () => {
     await wait(SKELETON_DELAY + 50);
     dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
     const content = reveal.show(html(LIST));
+    await Promise.resolve();
 
     expect(fade(content)).toBeUndefined();
     expect(fade(content.querySelector("strong")!)).toBeUndefined();

@@ -10,6 +10,7 @@ import { Skeleton as ReactSkeleton } from "../../react";
 import { Skeleton as VueSkeleton } from "../../vue/Skeleton";
 import Harness from "../../svelte/__tests__/Harness.svelte";
 import "../../element";
+import { countPasses, restores } from "./passes";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -19,57 +20,11 @@ const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 const ADA = { name: "Ada Lovelace", bio: "Wrote the first algorithm." };
 const MARKUP = `<p>${ADA.bio}</p><span style="background: #eee">A chip</span>`;
 
-const restores: (() => void)[] = [];
 afterEach(() => {
   for (const restore of restores.splice(0)) restore();
   forgetShapes();
   document.body.replaceChildren();
 });
-
-/** Counts layouts forced: reads of the page with a write since the one before. */
-function countPasses() {
-  let passes = 0;
-  const writes = new MutationObserver(() => (written = true));
-  let written = false;
-  const watch = (node: Node) =>
-    writes.observe(node, {
-      attributes: true,
-      childList: true,
-      characterData: true,
-      subtree: true,
-    });
-  const patch = (on: object, name: string, kind: "value" | "get") => {
-    const own = Object.getOwnPropertyDescriptor(on, name)!;
-    const original = own[kind] as (...args: unknown[]) => unknown;
-    Object.defineProperty(on, name, {
-      ...own,
-      [kind](this: unknown, ...args: unknown[]) {
-        if (writes.takeRecords().length || written) passes++;
-        written = false;
-        return original.apply(this, args);
-      },
-    });
-    restores.push(() => Object.defineProperty(on, name, own));
-  };
-  patch(Element.prototype, "getBoundingClientRect", "value");
-  patch(Element.prototype, "getClientRects", "value");
-  patch(Range.prototype, "getClientRects", "value");
-  patch(HTMLElement.prototype, "offsetWidth", "get");
-  patch(HTMLElement.prototype, "offsetHeight", "get");
-
-  const { attachShadow } = Element.prototype;
-  Element.prototype.attachShadow = function (init) {
-    const root = attachShadow.call(this, init);
-    watch(root);
-    return root;
-  };
-  restores.push(() => {
-    Element.prototype.attachShadow = attachShadow;
-    writes.disconnect();
-  });
-  watch(document.body);
-  return () => passes;
-}
 
 const run = (text: string) => {
   const script = document.createElement("script");

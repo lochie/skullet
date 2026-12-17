@@ -131,6 +131,7 @@ describe("Reveal", () => {
       reveal.load();
       await new Promise((resolve) => setTimeout(resolve, after));
       reveal.show(html(`<p>Hello there</p>`));
+      await Promise.resolve();
 
       // Content panes stacked: how much content shows, frame by frame
       const shown = () =>
@@ -152,7 +153,7 @@ describe("Reveal", () => {
     },
   );
 
-  it("arrives once, however many times it's brought in", () => {
+  it("arrives once, however many times it's brought in", async () => {
     const root = stage();
     root.append(document.createElement("div"), document.createElement("div"));
     const pane = root.lastElementChild as HTMLElement;
@@ -160,6 +161,7 @@ describe("Reveal", () => {
 
     const first = fadeIn(pane, "together");
     expect(fadeIn(pane, "sequence")).toBe(first);
+    await Promise.resolve();
     expect(pane.getAnimations()).toHaveLength(1);
   });
 
@@ -173,6 +175,7 @@ describe("Reveal", () => {
     reveal.load(html(rows));
     await new Promise((resolve) => setTimeout(resolve, 400));
     const content = reveal.show(html(rows));
+    await Promise.resolve();
 
     const mask = () => content.style.getPropertyValue("mask-image");
     expect(mask()).toMatch(/^linear-gradient/);
