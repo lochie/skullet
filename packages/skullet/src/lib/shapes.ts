@@ -1,8 +1,9 @@
 import { attempt } from "./shimmer";
 import { hash } from "./snapshot";
-import { store } from "./stored";
+import { store, storing } from "./stored";
 import { canParse } from "./trusted";
 import { serialize } from "./visit";
+import { readSheets, type Steps } from "./vocabulary";
 
 const STORAGE_KEY = "skullet:shapes";
 const ERA_KEY = "skullet:era"; // Changed by every forget, so a tab can tell there's been one
@@ -10,7 +11,7 @@ const VERSION = 4; // Bumped whenever the stored markup changes meaning
 const MAX_SHAPES = 50;
 
 const IDLE = 500; // Where there's no idle callback, long enough for a reveal to finish
-const SLICE = 8; // Ms of saving before the page gets a turn, and at least one shape
+const SLICE = 8; // Ms of saving before the page gets a turn, though a layout can't be cut short
 
 type Stored = Record<string, string>; // Oldest first, under hashed keys: a path or id naming someone can't be read at a glance, but a guess can be checked
 
@@ -23,8 +24,22 @@ const session = new Map<string, string>();
 const shown = new Map<string, Set<Keeper>>();
 const pending = new Map<string, HTMLElement>(); // Shown, and yet to be stored
 const stored = new Map<string, { html: string; width: number }>(); // What each stored shape was made from
+const restless = new WeakSet<HTMLElement>(); // Changed while being saved, so saved next in one go
 const fresh = new Map<string, Saved>(); // Saved since the last microtask, so as good as saving again
 let changes: MutationObserver | undefined; // To what `fresh` was saved from
+
+/** The shape being stored, perhaps over several turns. */
+type Saving = {
+  key: string;
+  element: HTMLElement;
+  html: string;
+  width: number;
+  steps: Steps<string | null>;
+  /** Since its content was first read. */
+  changed?: () => boolean;
+  unwatch?: () => void;
+};
+let saving: Saving | undefined;
 
 let era = 0;
 let mark: string | null | undefined; // The stored era this tab last saw
@@ -32,7 +47,13 @@ let mark: string | null | undefined; // The stored era this tab last saw
 /** Content from an earlier era was on screen when shapes were forgotten: it's whoever just left's, so it never saves again. */
 export const shapeEra = () => era;
 
+function drop() {
+  saving?.unwatch?.();
+  saving = undefined;
+}
+
 function forgetVisit() {
+  drop();
   session.clear();
   pending.clear();
   stored.clear();
@@ -173,10 +194,10 @@ let scheduled = false;
 function schedule(delay = IDLE) {
   if (scheduled) return;
   scheduled = true;
-  const run = (deadline?: IdleDeadline) => {
+  const run = () => {
     scheduled = false;
-    storeShapes(Math.max(SLICE, deadline?.timeRemaining() ?? 0));
-    if (pending.size) schedule(SLICE * 4);
+    storeShapes(SLICE); // Not all the idle time left, as a tap can't cut it short
+    if (saving || pending.size) schedule(SLICE * 4);
   };
   if (typeof requestIdleCallback === "undefined") setTimeout(run, delay);
   else requestIdleCallback(run, { timeout: delay * 4 });
@@ -187,9 +208,11 @@ export function rememberShape(key: string, element: HTMLElement) {
   session.set(key, html);
   if (!fresh.size) queueMicrotask(endFresh);
   fresh.set(key, { element, html });
-  const last = stored.get(key);
+  const current = saving?.key === key && saving.element === element;
+  const last = current ? saving : stored.get(key);
   // Text wrapped at another width needs other widths to wrap alike
   if (last?.html === html && last.width === element.offsetWidth) return;
+  if (saving?.key === key) drop();
   pending.set(key, element);
   schedule();
 }
@@ -199,27 +222,78 @@ export function keepShape(key: string, element: HTMLElement) {
   session.set(key, serialize(element));
 }
 
+function watch(save: Saving) {
+  const { element } = save;
+  const size = () => `${element.offsetWidth} ${element.offsetHeight}`;
+  const before = size();
+  let changed = false;
+  const observer = new MutationObserver(() => (changed = true));
+  observer.observe(element, {
+    attributes: true,
+    characterData: true,
+    childList: true,
+    subtree: true,
+  });
+  save.width = element.offsetWidth;
+  save.changed = () =>
+    changed || !!observer.takeRecords().length || size() !== before;
+  save.unwatch = () => observer.disconnect();
+}
+
+let until = Infinity;
+const late = () => performance.now() > until;
+
+function* stepsOf(save: Saving): Steps<string | null> {
+  const { key, element } = save;
+  const before = () => read()[hash(key)];
+  yield* readSheets(element, late);
+  watch(save);
+  // Content that never holds still would otherwise never be stored
+  return restless.has(element)
+    ? store(element, before)
+    : yield* storing(element, before, late);
+}
+
+function nextSave() {
+  for (const [key, element] of pending) {
+    pending.delete(key);
+    const save = {
+      key,
+      element,
+      html: session.get(key)!,
+      width: element.offsetWidth,
+    } as Saving;
+    save.steps = stepsOf(save);
+    return save;
+  }
+}
+
 /** Stores what's waiting to be, or as much as fits in `budget` ms. */
 export function storeShapes(budget = Infinity) {
   follow();
-  if (!pending.size) return;
+  if (!saving && !pending.size) return;
   const since = era;
-  const start = performance.now();
+  until = performance.now() + budget;
   const made: [name: string, html: string][] = [];
-  let earlier: Stored | undefined;
-  for (const [key, waiting] of pending) {
-    pending.delete(key);
-    if (!waiting.isConnected || !waiting.offsetHeight) continue;
-    const name = hash(key);
-    const html = attempt(() =>
-      store(waiting, () => (earlier ??= read())[name]),
-    );
-    stored.set(key, {
-      html: session.get(key)!,
-      width: waiting.offsetWidth,
-    });
-    if (html) made.push([name, html]);
-    if (performance.now() - start > budget) break;
+  while ((saving ??= nextSave())) {
+    const { key, element, html, width, steps, changed } = saving;
+    if (!element.isConnected || !element.offsetHeight) {
+      drop();
+      continue;
+    }
+    if (changed?.()) {
+      restless.add(element);
+      drop();
+      pending.set(key, element);
+      continue;
+    }
+    const step = attempt(() => steps.next());
+    if (step && !step.done) break;
+    drop();
+    restless.delete(element);
+    stored.set(key, { html, width });
+    if (step?.value) made.push([hash(key), step.value]);
+    if (late()) break;
   }
 
   // Read again: another tab may have stored or forgotten while these were measured
@@ -240,6 +314,7 @@ export function storeShapes(budget = Infinity) {
 
 /** Leaves unsaved what `element` is waiting to be stored as, it having left or its content changed hands. */
 export function abandonShape(element: HTMLElement) {
+  if (saving?.element === element) drop();
   for (const [key, waiting] of pending) {
     if (waiting === element) pending.delete(key);
   }
@@ -263,6 +338,7 @@ export function hasShape(key: string) {
 export function forgetShape(key: string) {
   follow();
   for (const { stop } of [...(shown.get(key) ?? [])]) stop();
+  if (saving?.key === key) drop();
   session.delete(key);
   pending.delete(key);
   stored.delete(key);

@@ -1,3 +1,16 @@
+/** Work in pieces: it pauses where `late()`, with nothing left in the page that a visitor could see. */
+export type Steps<T> = Generator<void, T>;
+export type Late = () => boolean;
+
+/** Runs `steps` to the end in one go. */
+export function finish<T>(steps: Steps<T>): T {
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+const never = () => false;
+
 type Names = {
   count: number;
   /** `.class`, `#id`, and `@attribute` for one a `::before` prints, so its length takes room. */
@@ -37,9 +50,17 @@ const readable = (sheet: CSSStyleSheet | null) => {
 };
 const rulesOf = (sheet: CSSStyleSheet | null) => readable(sheet) ?? [];
 
-function walk(rules: ArrayLike<CSSRule>, names: Names) {
-  for (const rule of Array.from(rules) as (CSSStyleRule &
-    CSSImportRule & { start?: string; end?: string })[]) {
+type AnyRule = CSSStyleRule & CSSImportRule & { start?: string; end?: string };
+
+function* walk(
+  rules: ArrayLike<CSSRule>,
+  names: Names,
+  late: Late,
+): Steps<void> {
+  for (let i = 0; i < rules.length; i++) {
+    if (late()) yield;
+    const rule = rules[i] as AnyRule | undefined;
+    if (!rule) break; // Taken out during the pause
     const selector = rule.selectorText ?? `${rule.start} ${rule.end}`;
     for (const [, name, test, attribute] of selector.matchAll(SELECTOR)) {
       if (name) names.tokens.add(unescape(name));
@@ -54,30 +75,43 @@ function walk(rules: ArrayLike<CSSRule>, names: Names) {
     ) ?? []) {
       names.tokens.add(`@${name!.toLowerCase()}`);
     }
-    walk(rule.cssRules ?? rulesOf(rule.styleSheet), names);
+    const inner = rule.cssRules ?? rulesOf(rule.styleSheet);
+    if (inner.length) yield* walk(inner, names, late);
   }
 }
 
 // Counted, as a CSS-in-JS library adds rules to the one sheet
 const known = new WeakMap<CSSStyleSheet, Names>();
 
-function namesIn(sheet: CSSStyleSheet): Names {
+function* readNames(sheet: CSSStyleSheet, late: Late): Steps<Names> {
   const rules = rulesOf(sheet);
   let names = known.get(sheet);
   if (names?.count !== rules.length) {
+    // The count before any pause, so rules added in one have it read again
     names = { count: rules.length, tokens: new Set(), tests: new Map() };
-    walk(rules, names);
+    yield* walk(rules, names, late);
     known.set(sheet, names);
   }
   return names!;
 }
 
+function* readProperties(sheet: CSSStyleSheet, late: Late): Steps<Set<string>> {
+  const names = yield* readNames(sheet, late);
+  if (names.properties) return names.properties;
+  const properties = new Set<string>();
+  const rules = rulesOf(sheet);
+  for (let i = 0; i < rules.length; i++) {
+    if (late()) yield;
+    for (const name of rules[i]?.cssText.match(/--[\w-]+/g) ?? []) {
+      properties.add(name);
+    }
+  }
+  return (names.properties = properties);
+}
+
+const namesIn = (sheet: CSSStyleSheet) => finish(readNames(sheet, never));
 const propertiesIn = (sheet: CSSStyleSheet) =>
-  (namesIn(sheet).properties ??= new Set(
-    Array.from(rulesOf(sheet), (rule) => rule.cssText)
-      .join("")
-      .match(/--[\w-]+/g),
-  ));
+  finish(readProperties(sheet, never));
 
 function once<T>(work: (name: string) => T) {
   const known = new Map<string, T>();
@@ -87,13 +121,24 @@ function once<T>(work: (name: string) => T) {
   };
 }
 
+function sheetsFor(element: Element) {
+  const root = element.getRootNode() as Document;
+  return [...root.styleSheets, ...(root.adoptedStyleSheets ?? [])];
+}
+
+/** Reads what `vocabularyOf` will need, which then has only to look it up. */
+export function* readSheets(element: Element, late: Late): Steps<void> {
+  const read = element.querySelector('[style*="--"]')
+    ? readProperties
+    : readNames;
+  for (const sheet of sheetsFor(element)) yield* read(sheet, late);
+}
+
 /** The names in every stylesheet that reaches `element`, or with `hurry` in those read before, as reading one is slow. */
 export function vocabularyOf(element: Element, hurry = false): Vocabulary {
-  const root = element.getRootNode() as Document;
-  const sheets = [
-    ...root.styleSheets,
-    ...(root.adoptedStyleSheets ?? []),
-  ].filter((sheet) => !hurry || known.has(sheet));
+  const sheets = sheetsFor(element).filter(
+    (sheet) => !hurry || known.has(sheet),
+  );
   const all = sheets.map((sheet) =>
     hurry ? known.get(sheet)! : namesIn(sheet),
   );

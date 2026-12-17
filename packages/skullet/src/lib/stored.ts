@@ -15,7 +15,14 @@ import {
   unstyle,
 } from "./snapshot";
 import { canParse } from "./trusted";
-import { standIn, type Vocabulary, vocabularyOf } from "./vocabulary";
+import {
+  finish,
+  type Late,
+  standIn,
+  type Steps,
+  type Vocabulary,
+  vocabularyOf,
+} from "./vocabulary";
 
 const SPREAD = 0.1; // How far a stored width strays from the real one, either way
 const BUCKET = 0.5; // Stored widths are rounded to this many em, about a character
@@ -355,12 +362,13 @@ const heightOf = (root: Element) => {
 };
 
 /** Nudges each width until its words take the lines the real text does; false if the copy is still far from the content's height. */
-function settle(
+function* settle(
   element: HTMLElement,
   trial: HTMLElement,
   runs: Run[],
   unsure: boolean,
-): boolean {
+  late: Late,
+): Steps<boolean> {
   const { width } = getComputedStyle(element);
   trial.style.cssText += `;position:absolute!important;visibility:hidden!important;width:${width}!important;height:auto!important;animation:none!important;transition:none!important`;
 
@@ -378,58 +386,80 @@ function settle(
   }));
   const height = heightOf(element);
 
-  element.after(trial);
-  for (let round = 0; round < ROUNDS; round++) {
-    for (const { trial, em, breaks } of runs) {
-      sizes.set(trial!, { ...sizeOf(trial!), em, breaks });
-    }
-    fillStored(trial);
-    let settled = true;
-    for (const { want, of, wraps } of groups) {
-      const have = linesOf(of.map(({ trial }) => trial!));
-      const over = Math.sign(have.count - want.count);
-      const single = want.count === 1;
-      if (!over || !wraps) continue;
-      settled = false;
-      for (const run of of) {
-        const step = 1 - over * (0.01 + Math.random() * 0.06);
-        const moved = bucket(run.em * step);
-        const next =
-          moved === run.em ? Math.max(BUCKET, run.em - over * BUCKET) : moved;
-        const reach = Math.max(run.real * REACH, BUCKET);
-        if (single || Math.abs(next - run.real) <= reach) run.em = next;
+  const aside = document.createElement("div");
+  setApart(trial, aside, "trial");
+  const enter = () => {
+    element.after(aside); // First, or its radios join the page's groups
+    element.after(trial);
+  };
+  const leave = () => {
+    aside.remove();
+    trial.remove();
+  };
+
+  if (late()) yield;
+  try {
+    enter();
+    for (let round = 0; round < ROUNDS; round++) {
+      for (const { trial, em, breaks } of runs) {
+        sizes.set(trial!, { ...sizeOf(trial!), em, breaks });
+      }
+      fillStored(trial);
+      let settled = true;
+      for (const { want, of, wraps } of groups) {
+        const have = linesOf(of.map(({ trial }) => trial!));
+        const over = Math.sign(have.count - want.count);
+        const single = want.count === 1;
+        if (!over || !wraps) continue;
+        settled = false;
+        for (const run of of) {
+          const step = 1 - over * (0.01 + Math.random() * 0.06);
+          const moved = bucket(run.em * step);
+          const next =
+            moved === run.em ? Math.max(BUCKET, run.em - over * BUCKET) : moved;
+          const reach = Math.max(run.real * REACH, BUCKET);
+          if (single || Math.abs(next - run.real) <= reach) run.em = next;
+        }
+      }
+      if (settled) break;
+      if (late()) {
+        leave(); // Never in the page for a frame
+        yield;
+        enter();
+      }
+      // A line can be pushed over by one beside it, so none on a single line stays wider than it was
+      if (round > 2) {
+        for (const { want, of } of groups) {
+          if (want.count !== 1) continue;
+          for (const run of of) run.em = Math.min(run.em, floor(run.real));
+        }
       }
     }
-    if (settled) break;
-    // A line can be pushed over by one beside it, so none on a single line stays wider than it was
-    if (round > 2) {
-      for (const { want, of } of groups) {
-        if (want.count !== 1) continue;
-        for (const run of of) run.em = Math.min(run.em, floor(run.real));
-      }
-    }
+    const line = Math.max(
+      1,
+      ...groups.map(({ want }) => want.height / (want.count || 1)),
+    );
+    const taller = groups.reduce(
+      (sum, { of, want }) =>
+        sum + want.count * Math.max(...of.map((run) => run.taller)),
+      0,
+    );
+    const reach = unsure ? line : Math.max(line, height * CLOSE);
+    return Math.abs(heightOf(trial) - height) <= reach + taller;
+  } finally {
+    leave();
   }
-  const line = Math.max(
-    1,
-    ...groups.map(({ want }) => want.height / (want.count || 1)),
-  );
-  const taller = groups.reduce(
-    (sum, { of, want }) =>
-      sum + want.count * Math.max(...of.map((run) => run.taller)),
-    0,
-  );
-  const reach = unsure ? line : Math.max(line, height * CLOSE);
-  return Math.abs(heightOf(trial) - height) <= reach + taller;
 }
 
 /**
  * The markup of `element` to keep across visits, or null if it can't be copied well: its structure, the names
  * the page's CSS selects by, its inline layout, and about how wide each text is. `before` is what's stored now.
  */
-export function store(
+export function* storing(
   element: HTMLElement,
-  before: () => string | undefined = () => undefined,
-): string | null {
+  before: () => string | undefined,
+  late: Late,
+): Steps<string | null> {
   // First, as a later copy for this visit goes by the stylesheets read here
   const words = vocabularyOf(element);
 
@@ -450,6 +480,7 @@ export function store(
   const scrubbed = new Set<Element>();
   const boxes: Box[] = [];
   for (const [a, copied] of pairs) {
+    if (late()) yield;
     const b = stands.get(copied) ?? copied;
     if (!clone.contains(b)) continue;
     const { nodeType, localName } = native(b as Element);
@@ -489,6 +520,7 @@ export function store(
 
   const runs: Run[] = [];
   for (const [a, b] of pairs) {
+    if (late()) yield;
     if (native(b).nodeType !== Node.TEXT_NODE || !clone.contains(b)) continue;
     const copy = b as Text;
     const between: Element[] = [];
@@ -529,6 +561,7 @@ export function store(
   const typed = texts.map(({ breaks }) => breaks);
   let size = 0;
   for (const run of texts) {
+    if (late()) yield;
     const style = styleOf(run.nodes[0]!);
     const text = run.copy.data.replace(/\s+/g, " ").trim();
     const foreign = FOREIGN.test(text);
@@ -553,6 +586,7 @@ export function store(
     return clone.innerHTML;
   };
 
+  if (late()) yield;
   const last = before() ?? "";
   const lastTexts = (last.match(/(^|>)\s*\d[^<]*/g) ?? []).map((text) =>
     read(text.replace(/^>/, "")),
@@ -579,9 +613,6 @@ export function store(
   const trial = element.cloneNode(false) as HTMLElement;
   trial.inert = true;
   trial.append(restore(html));
-  const aside = document.createElement("div");
-  element.after(aside);
-  setApart(trial, aside, "trial");
   // Lost with the stylesheet that names them, perhaps
   const unsure =
     words.partial &&
@@ -592,10 +623,11 @@ export function store(
         [...classList].some((name) => !words.has(`.${name}`))
       );
     });
-  try {
-    return settle(element, trial, texts, unsure) ? marked() : null;
-  } finally {
-    aside.remove();
-    trial.remove();
-  }
+  return (yield* settle(element, trial, texts, unsure, late)) ? marked() : null;
 }
+
+/** `storing` in one go. */
+export const store = (
+  element: HTMLElement,
+  before: () => string | undefined = () => undefined,
+) => finish(storing(element, before, () => false));
