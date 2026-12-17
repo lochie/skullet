@@ -1,4 +1,5 @@
 export {
+  ATTR_DUMMY,
   ATTR_BAR,
   ATTR_BLOCK,
   ATTR_RECT,
@@ -89,3 +90,4 @@ export { exitDuration } from "./reveals";
 export { imageReady, pendingImages } from "./images";
 export { Reveal } from "./reveal";
 export type { RevealOptions } from "./reveal";
+export { dummyName, dummyText } from "./dummy";

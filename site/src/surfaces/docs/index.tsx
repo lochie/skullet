@@ -434,8 +434,8 @@ export const Docs = ({ downloads }: { downloads?: number }) => (
       <p>
         Toggle <code>loading</code> yourself and the children are measured as
         they are. Empty text gets a length that suits its tag, a couple of words
-        for a heading or a couple of sentences for a paragraph, until a reveal
-        remembers the real shape.
+        for a heading or a couple of sentences for a paragraph, and varies from
+        one item of a list to the next, until a reveal remembers the real shape.
       </p>
       <CodeBlock
         code={`<Skeleton loading={!user}>

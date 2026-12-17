@@ -1,5 +1,6 @@
 import {
   ATTR_BAR,
+  ATTR_DUMMY,
   ATTR_BLOCK,
   ATTR_LAYER,
   ATTR_COVERED,
@@ -18,6 +19,7 @@ import {
   MEDIA_TAGS,
   TEXT_TAGS,
 } from "./constants";
+import { DUMMY, type Dummy, LONG, WORDY } from "./dummy";
 
 const media = MEDIA_TAGS.join(", ");
 const text = TEXT_TAGS.join(", ");
@@ -29,49 +31,60 @@ const icon = `i[aria-hidden="true"]`;
 const untouched = `:not(:is(svg *, [${ATTR_IGNORE}], [${ATTR_IGNORE}] *, ${probe}, ${icon}))`;
 const emptyText = `:scope :is(${text}):empty${untouched}`;
 
-const WORDS = "000000 00000";
-const SENTENCES =
-  "0000 000000 00000 000 0000000 00 0000 00000 000000 0000 00000 000 00000 0000000 0000 00 000000 0000 00000 0000 000 000000";
-const firstOf = (count: number) =>
-  SENTENCES.split(" ").slice(0, count).join(" ");
-
 // Content shown before was really empty there, so only text still awaiting data gets more than a stub. What an element can tell of itself goes first, as each rule is tried on every element
 const awaiting = (tags: string, where = "") =>
   `:scope :is(${tags}):empty${where}:is([${ATTR_GHOST}] *)${untouched}`;
 const CELLS = ":is(td, th, a, button, label)";
-const WORDY = "h1, h2, h3, h4, h5, h6, li, dt, td, th";
-const LONG = "p, dd";
 
-// What empty text is filled with by what its tag usually holds: a couple of words, or a couple of sentences
-const fill = (words: string, sentences: string, where = "") =>
-  [
-    [awaiting(LONG, where), sentences],
-    [awaiting(LONG, `${where}:is(${CELLS} *)`), words],
-    [awaiting(WORDY, where), words],
-  ]
+// Siblings of one tag are likely a list, as list items and table rows are
+const ALIKE = "div section article figure a button label".split(" ");
+const ROW = `:is(li, tr, ${ALIKE.map((tag) => `${tag} + ${tag}, ${tag}:has(+ ${tag})`).join(", ")})`;
+
+const declare = (each: Dummy, suffix = "") =>
+  Object.entries(each)
+    .map(([kind, value]) => `--skullet-${kind}${suffix}: "${value}";`)
+    .join("\n    ");
+
+const vary = (selector: string, texts: Dummy[], suffix = "") =>
+  texts
     .map(
-      ([selector, content]) => `
-  :where(${selector})::before {
-    content: "${content}";
+      (each, i) => `
+  :where(${selector}:nth-child(${texts.length}n + ${i + 1})) {
+    ${declare(each, suffix)}
   }
 `,
     )
     .join("");
 
-// So siblings differ a little, as do list items and table rows: what's in one goes by its row
-const VARIED = [
-  ["3n + 2", "00000 000", firstOf(17)],
-  ["3n", "0000 000000", firstOf(15)],
-] as const;
+// Picked for the element itself, so it beats what its row sets
+const given = (group: keyof typeof DUMMY) =>
+  DUMMY[group]
+    .map(
+      (each, i) => `
+  :where(:scope [${ATTR_DUMMY}="${group}-${i}"]) {
+    ${declare(each)}
+  }
+`,
+    )
+    .join("");
+
+// What empty text is filled with by what its tag usually holds: a word, a couple of them, or a couple of sentences
+const fill = (selector: string, kind: keyof Dummy) => `
+  :where(${selector})::before {
+    content: var(--skullet-${kind}, var(--skullet-${kind}-own, "${DUMMY.text[0]![kind]}"));
+  }
+`;
+
+// What's in a row goes by the row, and anything else by its own place
 const FILLER =
-  fill(WORDS, SENTENCES) +
-  VARIED.map(([nth, words, sentences]) =>
-    fill(
-      words,
-      sentences,
-      `:is(:nth-child(${nth}):not(:is(:is(li, tr) *)), :is(li, tr):nth-child(${nth}) *)`,
-    ),
-  ).join("");
+  vary(`:scope [${ATTR_GHOST}] ${ROW}`, DUMMY.row) +
+  vary(awaiting(text), DUMMY.text, "-own") +
+  given("row") +
+  given("text") +
+  fill(awaiting(text), "word") +
+  fill(awaiting(WORDY.join(", ")), "words") +
+  fill(awaiting(LONG.join(", ")), "line") +
+  fill(awaiting(LONG.join(", "), `:is(${CELLS} *)`), "words");
 
 // An ignored element with nothing in it, like a divider line: a surface like any container's, so on screen throughout
 export const KEPT = `:is([${ATTR_IGNORE}], [${ATTR_IGNORE}] *):empty:not(${media})`;
@@ -155,7 +168,7 @@ skullet-reveal[loading]:not(:defined) {
   }
 ${FILLER}
   /* Sentences kept to one line don't push what's beside them, or the page, wider */
-  :where(${awaiting(LONG, `:not(:is(${CELLS} *))`)}) {
+  :where(${awaiting(LONG.join(", "), `:not(:is(${CELLS} *))`)}) {
     min-width: 0;
     overflow-x: clip;
   }

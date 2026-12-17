@@ -1,5 +1,5 @@
 import React from "react";
-import { hasShape, TEXT_TAGS } from "../lib";
+import { ATTR_DUMMY, dummyName, dummyText, hasShape, TEXT_TAGS } from "../lib";
 import { swapOwnSkeletons, useServerRendered } from "./parts";
 
 /*
@@ -11,8 +11,6 @@ import { swapOwnSkeletons, useServerRendered } from "./parts";
 
 const MARK = "zzskulletzz"; // Letters only, so URL encoding and casing leave it recognisable
 const MARKED = /zzskulletzz/gi;
-const STUB = "000000"; // Among other text, where an element's own default length can't reach
-const WORDS = "000000 00000"; // Alone in an element that has no default length, like a div
 
 const READS = 5000;
 const DEPTH = 20; // Fields of fields, so following `next` ends
@@ -132,6 +130,16 @@ const marked = (text: string) =>
       );
 const isMarked = (text: string) => marked(text).search(MARKED) >= 0;
 
+/** Which item of which list something is in, and how many texts came before it there. */
+type Place = { row: number | null; texts: number };
+
+type Placed = { kid: unknown; item: Place | null };
+
+// React asks for keys on what a list is mapped to, and on little else
+const isMapped = (children: unknown[]) =>
+  children.length > 1 &&
+  children.every((kid) => React.isValidElement(kid) && kid.key !== null);
+
 function makeCleaner() {
   let left = PIECES;
   const count = () => {
@@ -152,15 +160,36 @@ function makeCleaner() {
   };
 
   // Flat, so React sees fixed places, and keys made of stand-ins can't repeat
-  const flatten = (children: unknown): unknown[] =>
-    Array.isArray(children) ? children.flatMap(flatten) : [children];
+  const flatten = (
+    children: unknown,
+    place: Place,
+    item: Place | null = null,
+  ): Placed[] => {
+    if (!Array.isArray(children)) return [{ kid: children, item }];
+    const mapped = isMapped(children);
+    return children.flatMap((kid, i) =>
+      flatten(
+        kid,
+        place,
+        mapped ? { row: (place.row ?? 0) * ROWS + i, texts: 0 } : item,
+      ),
+    );
+  };
+
+  // Each text its own length: never the same as the one before it, nor as its neighbour's in the next item
+  const next = (place: Place, inRow = place.row !== null) =>
+    [(place.row ?? 0) + 2 * place.texts++, inRow] as const;
 
   // `tag` is null in a component of the author's, which must never be given a stand-in
-  const clean = (children: unknown, tag: string | null): React.ReactNode[] => {
-    const kids = flatten(children);
+  const clean = (
+    children: unknown,
+    tag: string | null,
+    place: Place,
+  ): React.ReactNode[] => {
+    const kids = flatten(children, place);
     let made = false;
     let bare = true; // Nothing else in there says anything
-    const cleaned = kids.map((kid): React.ReactNode => {
+    const cleaned = kids.map(({ kid, item }): React.ReactNode => {
       count();
       if (kid == null || typeof kid === "boolean") return kid;
       if (typeof kid === "string" || typeof kid === "number") {
@@ -169,22 +198,27 @@ function makeCleaner() {
         if (/[\p{L}\p{N}]/u.test(rest)) bare = false;
         if (rest === text) return kid;
         made = true;
-        return text.replace(MARKED, STUB);
+        return text.replace(MARKED, () => dummyText(...next(place)).word);
       }
       if (isStandIn(kid)) {
         made = true;
-        return STUB;
+        return dummyText(...next(place)).word;
       }
       bare = false;
-      return element(kid);
+      return element(kid, item ?? place, item !== null);
     });
     if (!made) return cleaned;
     if (tag === null) return giveUp();
     if (!bare) return cleaned;
-    return TEXT.has(tag) ? [] : [WORDS];
+    if (TEXT.has(tag)) return [];
+    return [dummyText(...next(place)).words];
   };
 
-  const element = (node: unknown): React.ReactNode => {
+  const element = (
+    node: unknown,
+    place: Place,
+    isItem = false,
+  ): React.ReactNode => {
     if (!React.isValidElement<Props>(node)) return giveUp();
     const { type } = node;
     const { children, ...props } = node.props;
@@ -194,7 +228,7 @@ function makeCleaner() {
       return React.createElement(
         type,
         fallback === undefined ? null : ({ fallback: null } as object),
-        ...clean(children, "div"),
+        ...clean(children, "div", place),
       );
     }
 
@@ -203,14 +237,14 @@ function makeCleaner() {
       const given: Props = {};
       for (const [name, value] of Object.entries(props)) {
         if (name === "ref") continue;
-        if (React.isValidElement(value)) given[name] = element(value);
+        if (React.isValidElement(value)) given[name] = element(value, place);
         else if (isMade(value)) giveUp();
         else given[name] = value;
       }
       return React.createElement(
         type as React.ComponentType<Props>,
         given,
-        ...clean(children, null),
+        ...clean(children, null, place),
       );
     }
 
@@ -221,13 +255,29 @@ function makeCleaner() {
       ?.__html;
     if (html !== undefined) {
       return isStandIn(html) || isMade(html)
-        ? React.createElement(type, kept, ...clean(MARK, type))
+        ? filled(type, kept, clean(MARK, type, place), place, isItem)
         : React.createElement(type, {
             ...kept,
             dangerouslySetInnerHTML: { __html: html },
           });
     }
-    return React.createElement(type, kept, ...clean(children, type));
+    const kids = clean(children, type, place);
+    return filled(type, kept, kids, place, isItem);
+  };
+
+  // An empty one is filled by the stylesheet, with the text chosen here; a paragraph that's an item itself is a page's, not a row's
+  const filled = (
+    type: string,
+    kept: Props,
+    kids: React.ReactNode[],
+    place: Place,
+    isItem: boolean,
+  ) => {
+    if (TEXT.has(type) && !kids.length) {
+      const at = next(place, place.row !== null && !isItem);
+      kept[ATTR_DUMMY] = dummyName(...at);
+    }
+    return React.createElement(type, kept, ...kids);
   };
 
   const attributes = (tag: string, props: Props): Props => {
@@ -269,7 +319,10 @@ export function renderStandIn(
 ): React.ReactNode {
   const { value, close } = makeStandIn();
   try {
-    const nodes = makeCleaner()(render(value as never), "div");
+    const nodes = makeCleaner()(render(value as never), "div", {
+      row: null,
+      texts: 0,
+    });
     if (!close()) return null;
     return React.createElement(React.Fragment, null, ...nodes);
   } catch {

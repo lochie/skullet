@@ -144,10 +144,22 @@ describe("filler in empty text", () => {
     expect(boxes(load(markup))).toEqual(boxes(root));
   });
 
+  it("varies names and paragraphs from one div to the next, with less in each than on its own", () => {
+    const card = "<div><img><h3></h3><b></b><p></p></div>";
+    const root = load(`<section>${card.repeat(5)}</section>`);
+    for (const tag of ["h3", "b", "p"]) {
+      expect(new Set(contents(root, tag)).size, tag).toBe(5);
+    }
+    const [alone] = contents(load("<p></p>"), "p");
+    for (const content of contents(root, "p")) {
+      expect(content.length).toBeLessThan(alone!.length * 0.7);
+    }
+  });
+
   it("draws the same bars from the server's script as in the browser", async () => {
     const frame = document.body.appendChild(document.createElement("iframe"));
     frame.style.cssText = "width: 340px; height: 600px; border: 0";
-    const markup = `<h1></h1><p></p><p></p><table><tbody><tr><td></td></tr></tbody></table>`;
+    const markup = `<h1></h1><p></p><p></p><div><p></p></div><div><b></b><p></p></div><table><tbody><tr><td></td></tr></tbody></table>`;
     frame.srcdoc = `<!doctype html><style>${SKULLET_CSS} body { margin: 0; font: 16px/24px sans-serif }</style><div id="root" skullet-loading><div skullet-ghost>${markup}</div><div skullet-layer></div></div><script>${INLINE_SCRIPT}</script>`;
     await new Promise((resolve) => (frame.onload = resolve));
     const root = frame.contentDocument!.querySelector<HTMLElement>("#root")!;

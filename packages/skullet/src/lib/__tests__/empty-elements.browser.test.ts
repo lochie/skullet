@@ -130,7 +130,7 @@ describe("empty elements while loading", () => {
     );
     load(root);
     for (const text of root.querySelectorAll("b")) {
-      expect(getComputedStyle(text, "::before").content).toBe('"000000"');
+      expect(getComputedStyle(text, "::before").content).toMatch(/^"0+"$/);
     }
   });
 

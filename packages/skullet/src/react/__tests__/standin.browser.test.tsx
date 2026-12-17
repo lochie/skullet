@@ -3,7 +3,7 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { bonesIn } from "@skullet/test-cases";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { forgetShapes } from "../../lib";
+import { dummyText, forgetShapes } from "../../lib";
 import { mask } from "../../lib/visit";
 import { Skeleton } from "../Skeleton";
 import { renderStandIn } from "../standin";
@@ -28,6 +28,10 @@ const html = (fn: Render) => {
   const node = renderStandIn(fn);
   return node === null ? null : renderToString(<>{node}</>);
 };
+
+// Less the lengths picked for its empty text
+const bare = (markup: string | null) =>
+  markup?.replace(/ skullet-dummy="[^"]*"/g, "");
 
 let error: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
@@ -63,7 +67,7 @@ it("draws a function's own markup, with three rows to a list", async () => {
     </Skeleton>,
   );
   await Promise.resolve();
-  expect(ghost().innerHTML).toBe(
+  expect(bare(ghost().innerHTML)).toBe(
     "<article><h2></h2><p></p><ul><li></li><li></li><li></li></ul></article>",
   );
   expect(ghost().hasAttribute("skullet-inactive")).toBe(false);
@@ -96,11 +100,74 @@ it("takes made-up values out of attributes, and keeps the rest", () => {
 
 it("keeps fixed words beside made-up ones, and fills a div that has only those", () => {
   expect(html((user) => <p>Joined {user.year}</p>)).toContain("Joined ");
-  expect(html((user) => <p>{`${user.first} ${user.last}`}</p>)).toBe("<p></p>");
-  expect(html((user) => <p>${user.price * 2}</p>)).toBe("<p></p>");
-  expect(html((user) => <div>{user.name}</div>)).toBe(
-    "<div>000000 00000</div>",
+  expect(bare(html((user) => <p>{`${user.first} ${user.last}`}</p>))).toBe(
+    "<p></p>",
   );
+  expect(bare(html((user) => <p>${user.price * 2}</p>))).toBe("<p></p>");
+  expect(html((user) => <div>{user.name}</div>)).toMatch(
+    /^<div>0+( 0+)+<\/div>$/,
+  );
+});
+
+it("gives each item of a list its own lengths, whatever its tag, and the same ones every time", () => {
+  const lengths = (Item: "div" | "li" | "span") => {
+    const markup = () =>
+      html((rows) => (
+        <section>
+          {rows.map((row: Any) => (
+            <Item key={row.id}>
+              <b>{row.name}</b>
+              <p>{row.text}</p>
+              <i>by {row.author}</i>
+            </Item>
+          ))}
+          <p>{rows.summary}</p>
+        </section>
+      ))!;
+    expect(markup()).toBe(markup());
+    const template = document.createElement("template");
+    template.innerHTML = markup();
+    const read = (selector: string, kind: "line" | "word") =>
+      [...template.content.querySelectorAll(selector)].map((each) => {
+        const [group, nth] = (each.getAttribute("skullet-dummy") ?? "").split(
+          "-",
+        );
+        return group
+          ? dummyText(Number(nth), group === "row")[kind]
+          : each.textContent;
+      });
+    return {
+      names: read("b", "word"),
+      lines: read("p", "line"),
+      authors: read("i", "word"),
+    };
+  };
+  const { names, lines, authors } = lengths("div");
+  expect(new Set(names).size).toBe(3);
+  expect(new Set(authors).size).toBe(3);
+  expect(new Set(lines).size).toBe(4);
+  // On its own, a paragraph says more than in a list
+  const alone = lines.pop()!;
+  for (const line of lines) expect(line!.length).toBeLessThan(alone.length);
+  expect(lengths("li").names).toEqual(names);
+  expect(lengths("span").names).toEqual(names);
+});
+
+it("keeps a page's own paragraphs long", () => {
+  const markup = html((post) => (
+    <article>
+      {post.body.map((text: Any, i: number) => (
+        <p key={i}>{text}</p>
+      ))}
+    </article>
+  ))!;
+  const lines = Array.from(
+    markup.matchAll(/skullet-dummy="text-(\d)"/g),
+    ([, nth]) => dummyText(Number(nth), false).line,
+  );
+  expect(lines).toHaveLength(3);
+  expect(new Set(lines).size).toBe(3);
+  for (const line of lines) expect(line.length).toBeGreaterThan(75);
 });
 
 it("never gives a component a stand-in, in any form", () => {
@@ -138,13 +205,12 @@ it("keeps a component that needs no data", () => {
   const Card = ({ children }: { children?: ReactNode }) => (
     <section>{children}</section>
   );
-  expect(
-    html((user) => (
-      <Card>
-        <h3>{user.name}</h3>
-      </Card>
-    )),
-  ).toBe("<section><h3></h3></section>");
+  const markup = html((user) => (
+    <Card>
+      <h3>{user.name}</h3>
+    </Card>
+  ));
+  expect(bare(markup)).toBe("<section><h3></h3></section>");
 });
 
 it.each<[string, Render]>([
@@ -245,7 +311,7 @@ it("hydrates what the server drew", () => {
   error.mockClear(); // React's, for rendering a layout effect as a server would
   const drawn = server.querySelector("[skullet-ghost]")!;
   const before = drawn.innerHTML;
-  expect(before).toContain("<h3></h3>");
+  expect(bare(before)).toContain("<h3></h3>");
   let hydrated: Root;
   act(() => {
     hydrated = hydrateRoot(server, ui);
