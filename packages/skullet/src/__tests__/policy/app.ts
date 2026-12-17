@@ -11,7 +11,7 @@ export type Options = {
   theme?: SkulletTheme;
   box?: boolean;
   styles?: boolean;
-  /** No sample on the server either: React draws the content without data. */
+  /** No sample on the server either: the content is drawn without data. */
   bare?: boolean;
 };
 

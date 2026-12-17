@@ -89,6 +89,20 @@
     },
     "./styles.css": "./dist/styles.css"
   },
+  "imports": {
+    "#svelte-server": {
+      "worker": "svelte/server",
+      "edge-light": "svelte/server",
+      "browser": "./server.browser.mjs",
+      "default": "svelte/server"
+    },
+    "#vue-server": {
+      "worker": "vue/server-renderer",
+      "edge-light": "vue/server-renderer",
+      "browser": "./server.browser.mjs",
+      "default": "vue/server-renderer"
+    }
+  },
   "publishConfig": {
     "access": "public"
   },
@@ -119,6 +133,7 @@
   ],
   "files": [
     "dist",
+    "server.browser.mjs",
     "!**/.DS_Store"
   ],
   "peerDependencies": {

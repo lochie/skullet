@@ -72,7 +72,7 @@ export default defineConfig((options) => {
       dts: true,
       target: "es2022",
       treeshake: true,
-      external: ["vue"],
+      external: ["vue", "#vue-server"],
       esbuildPlugins: [aliasCorePlugin],
       minify: !options.watch,
     },

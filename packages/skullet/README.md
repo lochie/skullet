@@ -283,11 +283,15 @@ Skullet uses the best it has, in this order:
 5. Plain children, rendered without their data. Empty text gets a length that
    suits its tag: a couple of words for a heading, a couple of sentences for a
    paragraph. It varies from one item of a list to the next, with less in each.
-   In React, content passed as a function is drawn this way too, with three rows
-   to a list, going through your own components without running their effects.
-   It falls back to generic lines if it gives its data to a class, a context
-   provider or a lazy component, or formats a date with `Intl`, `toISOString` or
-   most date libraries: pass a `sample` for those.
+   Content that's fed its data, by a function, a Vue slot or a Svelte snippet, is
+   drawn this way too, with three rows to a list. It goes through your own
+   components without running their effects or mount hooks, though what runs as a
+   component is made still does: Vue's `setup` and `watchEffect`, Svelte's script
+   and `$effect.pre`. It falls back to generic lines if a component throws or
+   waits, as one does that formats a date with `Intl`, `toISOString` or most date
+   libraries, or, in React, if the data goes to a class, a context provider or a
+   lazy component: pass a `sample` for those. Vue content that uses the app's
+   router or stores needs a `sample` to draw its layout, too.
 6. A few generic lines, with a warning in development.
 
 In development, skullet warns when a skeleton and its content differ in size,

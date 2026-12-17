@@ -444,9 +444,9 @@ export const Docs = ({ downloads }: { downloads?: number }) => (
 </Skeleton>`}
       />
       <p>
-        In React, a function without a <code>sample</code> works too. Its markup
-        is drawn with made-up data, at the same lengths and with three rows to a
-        list:
+        Content fed its data works without a <code>sample</code> too: a
+        function, a Vue slot or a Svelte snippet. Its markup is drawn with
+        made-up data, at the same lengths and with three rows to a list:
       </p>
       <CodeBlock
         code={`<Skeleton data={user}>
@@ -460,11 +460,15 @@ export const Docs = ({ downloads }: { downloads?: number }) => (
       />
       <p>
         Your own components, like <code>{"<Profile user={user} />"}</code>, are
-        called with that data too, but their effects never run. It falls back to
-        three grey lines if the data goes to a class, a context provider or a
-        lazy component, or if a date is formatted with <code>Intl</code>,{" "}
-        <code>toISOString</code> or most date libraries. Pass a{" "}
-        <code>sample</code> for those.
+        given that data too, but their effects and mount hooks never run. What
+        runs as a component is made still does, like Vue’s{" "}
+        <code>watchEffect</code> or Svelte’s <code>$effect.pre</code>. It falls
+        back to three grey lines if a component throws or waits, or formats a
+        date with <code>Intl</code>, <code>toISOString</code> or most date
+        libraries, or, in React, if the data goes to a class, a context provider
+        or a lazy component. Pass a <code>sample</code> for those. Vue content
+        that uses the app’s router or stores needs a <code>sample</code> to draw
+        its layout, too.
       </p>
     </Section>
 

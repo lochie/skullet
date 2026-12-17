@@ -92,3 +92,22 @@ export { imageReady, pendingImages } from "./images";
 export { Reveal } from "./reveal";
 export type { RevealOptions } from "./reveal";
 export { dummyName, dummyText } from "./dummy";
+export {
+  BLANK,
+  cleanClass,
+  cleanDrawn,
+  cleanHTML,
+  cleanMarkup,
+  cleanText,
+  DROPPED,
+  giveUp,
+  isMarked,
+  isStandIn,
+  makeBudget,
+  makeStandIn,
+  MARK,
+  nextText,
+  ROWS,
+  wordsFor,
+} from "./standin";
+export type { Markup, TextPlace } from "./standin";

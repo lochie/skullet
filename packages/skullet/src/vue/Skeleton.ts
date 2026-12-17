@@ -14,6 +14,7 @@ import {
   Transition,
   watch,
   type PropType,
+  type Slot,
   type VNodeChild,
 } from "vue";
 import {
@@ -42,6 +43,7 @@ import {
   shapeEra,
 } from "../lib";
 import { claimStub, useSkullet } from "./config";
+import { StandIn } from "./standin";
 
 const length = [String, Number] as PropType<string | number>;
 
@@ -87,6 +89,8 @@ export const Loading = defineComponent({
     refetch: Boolean,
     remember: { type: Boolean, default: undefined },
     label: String,
+    /** Content fed data, to draw without any. */
+    awaiting: Function as PropType<Slot>,
   },
   setup(props, { slots }) {
     const element = ref<HTMLElement | null>(null);
@@ -127,7 +131,20 @@ export const Loading = defineComponent({
           inert: "",
         },
         [
-          h("div", { [ATTR_GHOST]: "" }, slots.default?.()),
+          h(
+            "div",
+            { [ATTR_GHOST]: "" },
+            props.awaiting
+              ? [
+                  h(StandIn, {
+                    slot: props.awaiting,
+                    id: props.id,
+                    remember: props.remember,
+                    served,
+                  }),
+                ]
+              : slots.default?.(),
+          ),
           h("div", { [ATTR_SNAPSHOT]: "" }),
           h("div", { [ATTR_LAYER]: "" }),
         ],
@@ -242,6 +259,10 @@ export const Skeleton = defineComponent({
                 refetch: data != null,
                 remember,
                 label: props.label,
+                awaiting:
+                  driven && (real ?? props.sample) == null
+                    ? slots.default
+                    : undefined,
               },
               () => show(real ?? props.sample),
             );

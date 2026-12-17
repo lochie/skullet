@@ -9,6 +9,7 @@ import {
   ATTR_OWN,
   ATTR_REVEAL,
   ATTR_SNAPSHOT,
+  ATTR_STANDIN,
   GHOSTED,
   UNCOVER,
 } from "./constants";
@@ -102,8 +103,10 @@ function child(root: HTMLElement, attribute: string) {
   return element;
 }
 
+// What a server couldn't draw without data leaves its holder empty
 const hasContent = (element: Element) =>
-  !!element.firstElementChild || !!element.textContent?.trim();
+  !!element.querySelector(`:scope > :not([${ATTR_STANDIN}]:empty)`) ||
+  !!element.textContent?.trim();
 
 /** Draws a skeleton over content laid out unseen in `root`, so it takes exactly the content's space. */
 // System colours follow color-scheme, which a page dark by a media query alone never sets: its skeletons stay light

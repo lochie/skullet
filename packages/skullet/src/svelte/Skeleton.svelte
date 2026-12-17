@@ -26,6 +26,7 @@
     type RevealMode,
     shapeEra,
   } from '../lib';
+  import StandIn from './StandIn.svelte';
 
   type Props = {
     /** Shows the skeleton, even over `data`. With `data`, it also shows while there is none. */
@@ -262,7 +263,11 @@
               remember: pane().remember,
             }}
           >
-            <div {...{ [ATTR_GHOST]: '' }}>{@render render(pane().shown)}</div>
+            {#if driven && pane().shown == null}
+              <StandIn children={props.children} id={pane().id} remember={pane().remember} />
+            {:else}
+              <div {...{ [ATTR_GHOST]: '' }}>{@render render(pane().shown)}</div>
+            {/if}
             <div {...{ [ATTR_SNAPSHOT]: '' }}></div>
             <div {...{ [ATTR_LAYER]: '' }}></div>
           </div>

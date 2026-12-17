@@ -146,7 +146,7 @@ describe.concurrent.each(["chromium", "webkit"] as const)("%s", (name) => {
         expect(first.styled).toBe(true);
         expect(first.box).toEqual([80, 20]);
         expect(first.base).toContain(served.options.theme ? BASE : "");
-        if (framework.startsWith("react")) {
+        if (rendered.includes(framework)) {
           // Its own markup, drawn without data
           expect(first.shape).toEqual([[120, 30]]);
         } else {
@@ -205,17 +205,18 @@ describe.concurrent.each(["chromium", "webkit"] as const)("%s", (name) => {
     );
   });
 
-  it.each(["react 18", "react 19"] as const)(
+  it.each(rendered)(
     "%s draws and hydrates content without a sample or a style attribute",
     async (framework) => {
       const options = { ...nonced, box: false, bare: true };
-      const { result, violations, errors } = await visit(
+      const react = framework.startsWith("react");
+      const { result, violations, errors, requests } = await visit(
         {
           framework,
-          policy: `${TRUSTED}; trusted-types skullet; ${STRICT}; style-src-attr 'none'`,
+          policy: `${TRUSTED}; trusted-types skullet ${THEIRS}; ${STRICT}; style-src-attr 'none'`,
           options,
           server: true,
-          css: framework === "react 18",
+          css: framework !== "react 19",
         },
         async (page) => {
           await drawn(page);
@@ -234,16 +235,26 @@ describe.concurrent.each(["chromium", "webkit"] as const)("%s", (name) => {
           );
           await page.waitForTimeout(100);
           const after = { ...(await look()), ...(await skeleton(page)) };
+          const early = await page.evaluate(
+            () => document.body.dataset.mounted,
+          );
           await reveal(page, "Ada");
-          return { before, after };
+          return { before, after, early };
         },
       );
-      // The page's own inline style, as it's parsed
-      expect(violations).toHaveLength(1);
-      expect(violations[0]).toMatch(/^style-src-attr/);
-      expect(errors.filter((error) => !/style/i.test(error))).toEqual([]);
+      // React's has an inline style of the page's own, blocked as it's parsed
+      expect(violations).toHaveLength(react ? 1 : 0);
+      for (const each of violations) expect(each).toMatch(/^style-src-attr/);
+      expect(result.early).toBeUndefined();
+      expect(requests.join()).not.toContain("zz");
+      expect(errors.filter((error) => !/style|404|png/i.test(error))).toEqual(
+        [],
+      );
       expect(result.before.display).toBe("contents");
       expect(result.before.html).toContain("skullet-dummy");
+      if (framework === "vue") {
+        expect(result.before.html).toContain("<a>All</a>");
+      }
       expect(result.before.bones.length).toBeGreaterThan(0);
       expect(result.after).toEqual(result.before);
     },
@@ -520,9 +531,9 @@ describe.concurrent.each(["chromium", "webkit"] as const)("%s", (name) => {
           return { first, again, stored };
         },
       );
-      // React's own markup in two lines, or the generic three
+      // A wrapper's own markup in two lines, or the generic three
       expect(result.first.bones).toHaveLength(
-        framework.startsWith("react") ? 2 : 3,
+        rendered.includes(framework) ? 2 : 3,
       );
       // A wrapper still has the last data to draw from
       expect(result.again.bones).toHaveLength(

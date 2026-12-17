@@ -21,6 +21,7 @@ for (const file of components) {
 
 // Create JS entry files that re-export from the .svelte files
 const entry = components
+  .filter((file) => file !== "StandIn.svelte") // Skeleton's own
   .map(
     (file) =>
       `export { default as ${basename(file, ".svelte")} } from "./${file}";\n`,
