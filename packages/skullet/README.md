@@ -302,6 +302,9 @@ still see:
   of each image and field.
 - A rough width for each text and whether it's one long word, with a count of
   the line breaks typed in it, rough above three.
+- A hash of the `id`, or of the page's path and markup. It can't be read at a
+  glance, but a guess at it can be checked, so use `remember={false}` where an
+  address or `id` is sensitive, and `forgetShapes()` on sign-out.
 
 Shapes are stored when the page is idle, usually within a second or two. Content
 that leaves sooner isn't remembered for the next visit.

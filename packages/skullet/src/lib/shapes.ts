@@ -11,15 +11,19 @@ const MAX_SHAPES = 50;
 const IDLE = 500; // Where there's no idle callback, long enough for a reveal to finish
 const SLICE = 8; // Ms of saving before the page gets a turn, and at least one shape
 
-type Stored = Record<string, string>; // Oldest first, under hashed keys: a key can be a path or an id naming someone
+type Stored = Record<string, string>; // Oldest first, under hashed keys: a path or id naming someone can't be read at a glance, but a guess can be checked
 
 type Keeper = { save: () => void; stop: () => void };
+
+type Saved = { element: HTMLElement; html: string; keeper?: Keeper };
 
 // Shapes for this visit only, their text masked
 const session = new Map<string, string>();
 const shown = new Map<string, Set<Keeper>>();
 const pending = new Map<string, HTMLElement>(); // Shown, and yet to be stored
 const stored = new Map<string, { html: string; width: number }>(); // What each stored shape was made from
+const fresh = new Map<string, Saved>(); // Saved since the last microtask, so as good as saving again
+let changes: MutationObserver | undefined; // To what `fresh` was saved from
 
 let era = 0;
 let mark: string | null | undefined; // The stored era this tab last saw
@@ -31,6 +35,7 @@ function forgetVisit() {
   session.clear();
   pending.clear();
   stored.clear();
+  fresh.clear();
   era++;
 }
 
@@ -84,18 +89,60 @@ export function trackShape(key: string, keeper: Keeper) {
   return () => shown.get(key)?.delete(keeper);
 }
 
-/** Saves every shown copy of `key` now, so a skeleton about to recall it gets the latest. */
+/** Saves the last shown copy of `key` now, so a skeleton about to recall it gets the latest. */
 export function flushShapes(key: string) {
   follow();
-  for (const { save } of shown.get(key) ?? []) save();
+  if (changes?.takeRecords().length) fresh.clear();
+  const keepers = [...(shown.get(key) ?? [])].reverse();
+  const last = fresh.get(key);
+  if (last?.keeper && last.keeper === keepers[0]) {
+    // Content leaving since may have kept its own
+    session.set(key, last.html);
+    return;
+  }
+
+  fresh.delete(key);
+  // One that's hidden or from an earlier era saves nothing, leaving it to the one before
+  const keeper = keepers.find(({ save }) => {
+    save();
+    return fresh.has(key);
+  });
+  if (!keeper || keeper !== keepers[0]) return;
+  const now = fresh.get(key)!;
+  now.keeper = keeper;
+  changes ??= new MutationObserver(() => fresh.clear());
+  changes.observe(now.element, {
+    attributes: true,
+    characterData: true,
+    childList: true,
+    subtree: true,
+  });
 }
 
+function endFresh() {
+  fresh.clear();
+  changes?.disconnect();
+}
+
+type Store = { v?: number; era?: string | null; shapes?: Stored } | null;
+
+let lastRead: { raw: string; parsed: Store } | null = null; // Dropped in a microtask: a store can be megabytes
+
+function parse(raw: string): Store {
+  if (lastRead?.raw !== raw) {
+    if (!lastRead) queueMicrotask(() => (lastRead = null));
+    lastRead = { raw, parsed: JSON.parse(raw) };
+  }
+  return lastRead!.parsed;
+}
+
+// A copy each time, as callers change it
 function read(): Stored {
   try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
+    const parsed = parse(localStorage.getItem(STORAGE_KEY) ?? "null");
     if (parsed?.v === VERSION && parsed.era === mark) {
       return Object.fromEntries(
-        Object.entries<string>(parsed.shapes ?? {}).filter(
+        Object.entries(parsed.shapes ?? {}).filter(
           ([, html]) => typeof html === "string",
         ),
       );
@@ -137,6 +184,8 @@ function schedule(delay = IDLE) {
 export function rememberShape(key: string, element: HTMLElement) {
   const html = serialize(element);
   session.set(key, html);
+  if (!fresh.size) queueMicrotask(endFresh);
+  fresh.set(key, { element, html });
   const last = stored.get(key);
   // Text wrapped at another width needs other widths to wrap alike
   if (last?.html === html && last.width === element.offsetWidth) return;
