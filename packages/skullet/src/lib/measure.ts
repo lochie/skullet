@@ -120,6 +120,8 @@ type Line = {
   barBottom: number;
   /** The theme's `--skullet-radius`, if it sets one. */
   radius: string;
+  /** Which block of text it's a line of, counted from the top; 0 in a heading or label. */
+  block: number;
 };
 
 /** The font line each line of text is drawn from. */
@@ -461,6 +463,52 @@ function shapeOf(
     : null;
 }
 
+const WHOLE = /^(h[1-6]|label)$/; // Never broken, however many lines
+const BREAK = 0.45; // of the font size, so about a space
+const BREAKABLE = 10; // Font sizes wide, or it's a short line
+
+// Opens a small gap in every other line of a paragraph of three or more, at a place that only hangs on which line it is
+function breakLines(lines: Line[]): Line[] {
+  const blocks = new Map<number, Line[]>();
+  for (const line of lines) {
+    if (!line.block) continue;
+    const block = blocks.get(line.block);
+    if (block) block.push(line);
+    else blocks.set(line.block, [line]);
+  }
+
+  const broken = new Map<Line, number>();
+  for (const [number, block] of blocks) {
+    if (block.length < 3) continue;
+    block.sort((a, b) => a.top - b.top);
+    // Pieces side by side aren't a paragraph, or have their gaps already
+    if (
+      block.some(
+        (b, i) => i && b.top < (block[i - 1]!.top + block[i - 1]!.bottom) / 2,
+      )
+    )
+      continue;
+    for (let i = 0; i < block.length - 1; i += 2) {
+      const line = block[i]!;
+      const width = line.right - line.left;
+      if (width < line.fontSize * BREAKABLE) continue;
+      // Steps of the golden ratio, so neighbouring lines and paragraphs never break alike
+      const place = (number * 0.618 + i * 0.382) % 1;
+      broken.set(line, line.left + width * (0.25 + place / 2));
+    }
+  }
+  return lines.flatMap((line) => {
+    const at = broken.get(line);
+    const half = (line.fontSize * BREAK) / 2;
+    return at
+      ? [
+          { ...line, right: at - half },
+          { ...line, left: at + half },
+        ]
+      : line;
+  });
+}
+
 const BAND = 64;
 const bandsOf = (top: number, bottom: number) => {
   const first = Math.floor(top / BAND);
@@ -520,7 +568,7 @@ function toBars(lines: Line[]): SkeletonRect[] {
     }
   }
 
-  return merged.map((line) => {
+  return breakLines(merged).map((line) => {
     const height = line.barBottom - line.barTop;
     return {
       x: line.left,
@@ -575,9 +623,15 @@ export function measureSkeleton(
   const blocks: SkeletonRect[] = [];
   const lines: Line[] = [];
   const covered = new Set<Element>();
+  let count = 1;
   const range = document.createRange();
 
-  const addLine = (rect: DOMRect, style: CSSStyleDeclaration, clip: Clip) => {
+  const addLine = (
+    rect: DOMRect,
+    style: CSSStyleDeclaration,
+    clip: Clip,
+    block: number,
+  ) => {
     const box = clipped(rect, clip);
     if (!box) return;
     const fontSize = parseFloat(style.fontSize) || 16;
@@ -587,23 +641,24 @@ export function measureSkeleton(
       fontSize,
       ...barOf(line, style, fontSize),
       radius: style.getPropertyValue("--skullet-radius").trim(),
+      block,
     });
   };
 
-  const addText = (node: Text, clip: Clip) => {
+  const addText = (node: Text, clip: Clip, block: number) => {
     const start = node.data.search(/\S/);
     if (start < 0 || !node.parentElement) return;
     range.setStart(node, start);
     range.setEnd(node, node.data.trimEnd().length);
     const style = getComputedStyle(node.parentElement);
-    for (const rect of lineRects(range)) addLine(rect, style, clip);
+    for (const rect of lineRects(range)) addLine(rect, style, clip, block);
   };
 
-  const visit = (parent: Element, clip: Clip) => {
+  const visit = (parent: Element, clip: Clip, block: number) => {
     for (const node of native(parent).childNodes) {
       const { nodeType } = native(node);
       if (nodeType === Node.TEXT_NODE) {
-        addText(node as Text, clip);
+        addText(node as Text, clip, block);
         continue;
       }
       if (nodeType !== Node.ELEMENT_NODE) continue;
@@ -641,9 +696,16 @@ export function measureSkeleton(
         continue;
       }
 
+      const inside =
+        !block || WHOLE.test(own.localName)
+          ? 0
+          : /^(inline|contents)/.test(style.display)
+            ? block
+            : ++count;
+
       if (isEmptyText(element)) {
         for (const rect of fillerLines(element, style)) {
-          addLine(rect, style, clip);
+          addLine(rect, style, clip, inside);
         }
         continue;
       }
@@ -653,11 +715,12 @@ export function measureSkeleton(
       visit(
         element,
         clips ? clipWithin(clip, own.getBoundingClientRect(), style) : clip,
+        inside,
       );
     }
   };
 
-  visit(root, null);
+  visit(root, null, count);
   onCovered?.(covered);
 
   if (mark) markCovered(root, covered);

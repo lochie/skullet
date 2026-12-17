@@ -19,6 +19,23 @@ export const bonesIn = (root: ParentNode): Element[] =>
       : [],
   );
 
+// A long paragraph's lines have small gaps in them: the two halves count as one
+const joined = (bones: Box[]): Box[] => {
+  const whole: Box[] = [];
+  for (const bone of [...bones].sort((a, b) => a.left - b.left)) {
+    const first = whole.find(
+      (line) =>
+        Math.abs(line.top - bone.top) < 0.1 &&
+        Math.abs(line.bottom - bone.bottom) < 0.1 &&
+        bone.left > line.right &&
+        bone.left - line.right < (bone.bottom - bone.top) * 0.6,
+    );
+    if (first) first.right = bone.right;
+    else whole.push({ ...bone });
+  }
+  return whole;
+};
+
 const box = (rect: DOMRect): Box => ({
   left: rect.left,
   right: rect.right,
@@ -116,9 +133,10 @@ export function verifyCoverage(
   const bones = bonesIn(root).map((bone) => box(bone.getBoundingClientRect()));
   const failures: string[] = [];
 
+  const bars = joined(bones);
   const lines = textFragments(ghost);
   for (const line of lines) {
-    const covered = bones.some((bone) => {
+    const covered = bars.some((bone) => {
       const middle = (bone.top + bone.bottom) / 2;
       return (
         bone.left <= line.left + TOLERANCE &&
@@ -147,7 +165,7 @@ export function verifyCoverage(
   for (const element of ghost.querySelectorAll('[data-expect="lines"]')) {
     const area = box(element.getBoundingClientRect());
     const expected = lineCount(textFragments(element));
-    const inside = bones.filter((bone) => {
+    const inside = bars.filter((bone) => {
       const x = (bone.left + bone.right) / 2;
       const y = (bone.top + bone.bottom) / 2;
       return (

@@ -185,4 +185,36 @@ describe("filler in empty text", () => {
     );
     expect(contents(root, "p")).toEqual(['"★"']);
   });
+
+  it("breaks every other line of a long paragraph, in the same place each time", () => {
+    const text = "A few words of real text to wrap. ".repeat(6);
+    for (const inside of ["", text, `${text}<a>${text}</a>`]) {
+      const markup = `<p>${inside}</p>`;
+      const root = load(markup);
+      const bars = boxes(root).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+      const rows = [...new Set(bars.map(([, y]) => y))].map((y) =>
+        bars.filter((bar) => bar[1] === y),
+      );
+      expect(rows.length).toBeGreaterThan(2);
+      rows.forEach((row, i) => {
+        const whole = i % 2 || i === rows.length - 1;
+        expect(row).toHaveLength(whole ? 1 : 2);
+        if (whole) return;
+        const gap = row[1]![0] - row[0]![0] - row[0]![2];
+        expect(Math.abs(gap - 7)).toBeLessThanOrEqual(2);
+        expect(Math.min(row[0]![2], row[1]![2])).toBeGreaterThan(50);
+      });
+      expect(boxes(load(markup))).toEqual(boxes(root));
+    }
+  });
+
+  it.each([
+    ["h2", 4],
+    ["label", 4],
+    ["p", 2],
+  ])("keeps a %s of %i lines whole", (tag, lines) => {
+    const text = Array(lines).fill("Long enough to have a gap").join("<br>");
+    const root = load(`<${tag} style="display: block">${text}</${tag}>`);
+    expect(boxes(root)).toHaveLength(lines);
+  });
 });
