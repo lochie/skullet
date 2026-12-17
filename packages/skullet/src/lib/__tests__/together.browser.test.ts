@@ -235,7 +235,6 @@ it("draws and follows the rest when one can't be read, written or animated", asy
 it("draws the rest of a server-rendered page when one can't be read, and hides nothing it didn't draw", async () => {
   const reported = vi.spyOn(window, "reportError").mockImplementation(() => {});
   restores.push(() => vi.restoreAllMocks());
-  const sheets = document.adoptedStyleSheets.length;
   const stage = document.body.appendChild(document.createElement("div"));
   MOUNTS["a server-rendered page"]!(stage, 3);
   const roots = [...stage.querySelectorAll<HTMLElement>("[skullet-loading]")];
@@ -246,20 +245,14 @@ it("draws the rest of a server-rendered page when one can't be read, and hides n
   expect(roots.map((root) => bonesIn(root).length)).toEqual([0, 2, 2]);
   expect(reported).toHaveBeenCalled();
 
-  const covered = () =>
-    [...document.adoptedStyleSheets]
-      .slice(sheets)
-      .flatMap((sheet) => [...sheet.cssRules])
-      .map((rule) =>
-        chips.map((chip) => chip.matches((rule as CSSStyleRule).selectorText)),
-      );
-  expect(covered()).toEqual([[false, true, true]]);
+  const held = () => chips.map((chip) => chip.getAnimations().length);
+  expect(held()).toEqual([0, 1, 1]);
 
   // Taken over, one of them still failing: no cover is left on what replaces them
   for (const root of roots) new Ghost(root, { settle: true });
   await Promise.resolve();
   await Promise.resolve();
-  expect(document.adoptedStyleSheets).toHaveLength(sheets);
+  expect(held()).toEqual([0, 0, 0]);
   // Or it's read again, and fails, after the test is over
   delete (chips[0] as Partial<Element>).getBoundingClientRect;
 });

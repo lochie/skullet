@@ -11,51 +11,67 @@ import { type Draw, drawTogether, prepareSkeleton, shadow } from "./shimmer";
  * it carry a stub that calls the `boot` this leaves on window, or queues until it lands.
  */
 
-// A path from the document root, so a painted chip's colour is hidden without an attribute hydration would see as a mismatch
-const pathOf = (element: Element): string => {
-  const parent = native(element).parentElement;
-  return parent
-    ? `${pathOf(parent)} > :nth-child(${[...native(parent).children].indexOf(element) + 1})`
-    : ":root";
-};
-
 type Root = HTMLElement & { [GHOSTED]?: boolean; [UNCOVER]?: () => void };
 
 // Each served skeleton's draw, until Ghost takes over
 const served = new WeakMap<Element, Draw>();
 
-// One sheet for the page, as Safari takes seconds to drop a hundred of them
-const sheet =
-  typeof CSSStyleSheet === "function" &&
-  "replaceSync" in CSSStyleSheet.prototype
-    ? new CSSStyleSheet()
-    : null;
-const covers = new Map<Element, string[]>(); // By skeleton, until Ghost marks its own
-let uncovering = false;
+// What hides each covered box, by skeleton, until Ghost marks its own
+const covers = new Map<Element, Map<Element, Animation>>();
 
-function writeCovers() {
-  if (!sheet) return;
-  const paths = [...covers.values()].flat();
-  const adopted = document.adoptedStyleSheets.includes(sheet);
-  if (!paths.length && !adopted) return;
-  sheet.replaceSync(
-    paths.length
-      ? `${paths.join(", ")} { visibility: hidden !important; }`
-      : "",
-  );
-  if (paths.length && adopted) return;
-  document.adoptedStyleSheets = paths.length
-    ? [...document.adoptedStyleSheets, sheet]
-    : document.adoptedStyleSheets.filter((each) => each !== sheet);
+// An animation, as hydration would see an attribute, and a selector for each is tested against the whole page
+function cover(root: Element, covered?: Set<Element>) {
+  const held = covers.get(root) ?? new Map<Element, Animation>();
+  for (const [element, animation] of held) {
+    if (covered?.has(element)) continue;
+    animation.cancel();
+    held.delete(element);
+  }
+  for (const element of covered ?? []) {
+    if (held.has(element)) continue;
+    held.set(
+      element,
+      native(element).animate(
+        { visibility: ["hidden", "hidden"] },
+        { fill: "forwards" },
+      ),
+    );
+  }
+  if (held.size) covers.set(root, held);
+  else covers.delete(root);
+}
+
+// A page's own `visibility: visible !important` beats an animation; opacity is slower, so only there
+function insist(roots: Element[]) {
+  const shown = roots
+    .flatMap((root) => [...(covers.get(root) ?? [])])
+    .filter(([element]) => getComputedStyle(element).visibility !== "hidden");
+  for (const [, { effect }] of shown) {
+    (effect as KeyframeEffect).setKeyframes({ opacity: ["0", "0"] });
+  }
+}
+
+const leaving = new Set<Element>();
+
+function uncover() {
+  // Under a page's `transition: all`, Safari fades Ghost's mark in, showing the chip meanwhile
+  for (const animation of document.getAnimations()) {
+    const { target } = animation.effect as KeyframeEffect;
+    if (
+      (animation as CSSTransition).transitionProperty === "visibility" &&
+      [...leaving].some((root) => covers.get(root)?.has(target!))
+    ) {
+      animation.finish();
+    }
+  }
+  for (const root of leaving) cover(root);
+  leaving.clear();
 }
 
 function draw(roots: Element[]) {
   drawTogether([
     ...roots.flatMap((root) => served.get(root) ?? []),
-    () => () => {
-      writeCovers();
-      return [];
-    },
+    () => () => [() => insist(roots)],
   ]);
   // Asked only now: laying out is what starts a font loading, and `ready` may have resolved before
   if (document.fonts?.status === "loading") {
@@ -75,12 +91,9 @@ function boot(script: Element | null) {
   if (!root || !ghost || !layer) return;
 
   root[UNCOVER] = () => {
-    if (!covers.delete(root) || uncovering) return;
-    uncovering = true;
-    queueMicrotask(() => {
-      uncovering = false;
-      writeCovers();
-    });
+    if (!covers.has(root)) return;
+    if (!leaving.size) queueMicrotask(uncover);
+    leaving.add(root);
   };
   shadow(layer);
   served.set(root, () => {
@@ -88,25 +101,24 @@ function boot(script: Element | null) {
       served.delete(root);
       observer.unobserve(root);
       // Ghost drops the cover when it takes over; a skeleton gone before then has nothing else to drop it
-      covers.delete(root);
+      cover(root);
       return () => [];
     }
     // Streamed HTML is parsed into a hidden container first; a hidden skeleton can also leave with no callback
     if (!ghost.getClientRects().length) {
-      covers.delete(root);
+      cover(root);
       return () => [];
     }
-    let covered: string[] = [];
+    let covered = new Set<Element>();
     const rects = measureSkeleton(ghost, layer, {
       mark: false,
-      onCovered: (found) => (covered = [...found].map(pathOf)),
+      onCovered: (found) => (covered = found),
     });
     const write = prepareSkeleton(layer, rects);
     return () => {
       const starts = write();
       // Only under bones that were drawn
-      covers.set(root, covered);
-      return starts;
+      return [...starts, () => cover(root, covered)];
     };
   });
   observer.observe(root);

@@ -76,6 +76,70 @@ it("draws a server-rendered skeleton's bones as the HTML is parsed, then hydrate
   expect(bonesIn(doc)).toEqual(drawn); // the same elements, measured again in place
 });
 
+it("hydrates many skeletons of nested chips without a mismatch, none showing its colour", async () => {
+  const chip = { padding: 4, background: "gold" };
+  const rows = (
+    <Skeleton data={null as User | null} sample={{ name: "Ada Lovelace" }}>
+      {(user) => (
+        <ul>
+          {[1, 2, 3].map((row) => (
+            <li key={row}>
+              <p>{user.name}</p>
+              <span className="chip" style={chip}>
+                <b>One</b>
+              </span>
+              <div>
+                <button className="chip" style={chip}>
+                  Two
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Skeleton>
+  );
+  const page = (
+    <SkulletProvider>
+      {rows}
+      {rows}
+      {rows}
+    </SkulletProvider>
+  );
+  const frame = document.body.appendChild(document.createElement("iframe"));
+  frame.srcdoc = `<!doctype html><html><head><style>${SKULLET_CSS}</style></head><body>
+<div id="root">${renderToString(page)}</div>
+<script>
+  window.shown = () => [...document.querySelectorAll(".chip")].filter((chip) => getComputedStyle(chip).visibility !== "hidden").length;
+  const after = new ResizeObserver(() => {
+    after.disconnect();
+    window.atParse = shown();
+  });
+  after.observe([...document.querySelectorAll("[skullet-loading]")].at(-1));
+</script>
+</body></html>`;
+  await new Promise((resolve) =>
+    frame.addEventListener("load", resolve, { once: true }),
+  );
+  const view = frame.contentWindow as Window & {
+    atParse?: number;
+    shown: () => number;
+  };
+  await vi.waitFor(() => expect(view.atParse).toBe(0));
+  const doc = frame.contentDocument!;
+  expect(doc.querySelectorAll(".chip")).toHaveLength(18);
+
+  const error = vi.spyOn(console, "error");
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  act(() => {
+    root = hydrateRoot(doc.getElementById("root")!, page);
+  });
+  expect(error).not.toHaveBeenCalled();
+  await Promise.resolve();
+  expect(view.shown()).toBe(0);
+  expect(doc.querySelectorAll("[skullet-covered]")).toHaveLength(18);
+});
+
 it("sends the full script once a page under a provider — every skeleton after it a stub, all drawn by the first paint", async () => {
   const page = (
     <SkulletProvider>
