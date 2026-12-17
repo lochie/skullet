@@ -51,7 +51,7 @@ const skeleton = (page: Page) =>
       styled: !!layer && getComputedStyle(layer).position === "absolute",
       lines: sizes(
         document.querySelectorAll(
-          "[skullet-snapshot]:not([skullet-inactive]) > [skullet-block]",
+          "[skullet-snapshot]:not([skullet-inactive]) > div > [skullet-block]",
         ),
       ),
       shape: sizes(

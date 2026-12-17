@@ -2,7 +2,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync, mount, unmount } from "svelte";
 import { createApp, h, nextTick, ref } from "vue";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { bonesIn } from "@skullet/test-cases";
 import { forgetShapes, Reveal } from "..";
 import { Skeleton as ReactSkeleton } from "../../react";
@@ -188,4 +188,27 @@ describe("a leaving pane stays where it stood", () => {
     );
     unmount(app);
   });
+});
+
+it("keeps what's below the generic lines from jumping up as content lands", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const container = section();
+  const below = document.body.appendChild(document.createElement("p"));
+  below.style.margin = "0";
+  const reveal = new Reveal(container, { reveal: "together", remember: false });
+  reveal.load();
+  await frames();
+  expect(bonesIn(container)).toHaveLength(3);
+  const tops = [topOf(below)];
+  reveal.show(nodes(`<p style="margin: 0; height: 200px">${LINE}</p>`));
+  for (let i = 0; i < 30; i++) {
+    await frames(1);
+    tops.push(topOf(below));
+  }
+  expect(tops.at(-1)).toBeGreaterThan(tops[0]!);
+  tops.slice(1).forEach((top, i) => {
+    expect(top).toBeGreaterThanOrEqual(tops[i]! - 0.1);
+  });
+  reveal.destroy();
+  vi.restoreAllMocks();
 });

@@ -49,13 +49,19 @@ export type GhostOptions = {
 
 type Source = "ghost" | "recall" | "fallback";
 
-const fallback = () =>
-  [100, 90, 60].map((width) => {
+// Its own formatting context keeps the lines' margins in, or the page moves up by them as content lands
+const fallback = () => {
+  const lines = [100, 90, 60].map((width) => {
     const line = document.createElement("div");
     line.setAttribute(ATTR_BLOCK, "");
     line.style.cssText = `width:${width}%;height:0.75em;margin:0.5em 0;border-radius:0.25em`;
     return line;
   });
+  const holder = document.createElement("div");
+  holder.style.display = "flow-root";
+  holder.append(...lines);
+  return holder;
+};
 
 // In the document before any script ran: server-rendered, so already painted at the shape it has
 const served = new WeakSet<Element>(
@@ -355,7 +361,7 @@ export class Ghost {
         if (stored) fillStored(this.snapshot);
         this.stored = stored;
       } else if (next === "fallback") {
-        this.snapshot.replaceChildren(...fallback());
+        this.snapshot.replaceChildren(fallback());
         warnOnce(
           `fallback:${this.options.id}`,
           `Nothing to draw a skeleton from${this.options.id ? ` for "${this.options.id}"` : ""}. Pass \`sample\` data, or an \`id\` so its shape is remembered after the first load. For a lone placeholder box, use \`SkeletonBox\`.`,
