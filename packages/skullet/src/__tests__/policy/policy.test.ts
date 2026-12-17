@@ -143,11 +143,16 @@ describe.concurrent.each(["chromium", "webkit"] as const)("%s", (name) => {
         expect(first.styled).toBe(true);
         expect(first.box).toEqual([80, 20]);
         expect(first.base).toContain(served.options.theme ? BASE : "");
-        expect(first.lines).toHaveLength(3);
-        expect(first.bones).toHaveLength(3);
-        for (const [width, height] of first.lines) {
-          expect(width).toBeGreaterThan(300);
-          expect(height).toBe(12);
+        if (framework.startsWith("react")) {
+          // Its own markup, drawn without data
+          expect(first.shape).toEqual([[120, 30]]);
+        } else {
+          expect(first.lines).toHaveLength(3);
+          expect(first.bones).toHaveLength(3);
+          for (const [width, height] of first.lines) {
+            expect(width).toBeGreaterThan(300);
+            expect(height).toBe(12);
+          }
         }
         expect(panel).toBe("fixed");
         // Sized by inline styles alone
@@ -467,7 +472,10 @@ describe.concurrent.each(["chromium", "webkit"] as const)("%s", (name) => {
           return { first, again, stored };
         },
       );
-      expect(result.first.bones).toHaveLength(3);
+      // React's own markup in two lines, or the generic three
+      expect(result.first.bones).toHaveLength(
+        framework.startsWith("react") ? 2 : 3,
+      );
       // A wrapper still has the last data to draw from
       expect(result.again.bones).toHaveLength(
         rendered.includes(framework) ? 1 : 3,

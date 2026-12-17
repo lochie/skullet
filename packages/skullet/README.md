@@ -282,7 +282,10 @@ Skullet uses the best it has, in this order:
 4. Your `sample`.
 5. Plain children, rendered without their data. Empty text gets a length that
    suits its tag: a couple of words for a heading, a couple of sentences for a
-   paragraph.
+   paragraph. In React, content passed as a function is drawn this way too, with
+   three rows to a list. It falls back to generic lines if it passes its data to
+   a component of yours, or formats a date with `Intl`, `toISOString` or most
+   date libraries: pass a `sample` for those.
 6. A few generic lines, with a warning in development.
 
 In development, skullet warns when a skeleton and its content differ in size,

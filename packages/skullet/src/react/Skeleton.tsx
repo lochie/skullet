@@ -24,6 +24,7 @@ import {
   useStyles,
 } from "./parts";
 import { useRemember } from "./config";
+import { StandIn } from "./standin";
 
 export type SkeletonBoxProps = SkeletonBoxOptions & {
   className?: string;
@@ -158,7 +159,11 @@ export function Skeleton<T>(props: SkeletonProps<T>) {
         remember={remember}
         label={label}
       >
-        {show(real ?? sample)}
+        {render && (real ?? sample) == null ? (
+          <StandIn render={render} id={id} remember={remember} />
+        ) : (
+          show(real ?? sample)
+        )}
       </Loading>
     );
   } else if (error) {

@@ -443,6 +443,27 @@ export const Docs = ({ downloads }: { downloads?: number }) => (
   <p>{user?.bio}</p>
 </Skeleton>`}
       />
+      <p>
+        In React, a function without a <code>sample</code> works too. Its markup
+        is drawn with made-up data, at the same lengths and with three rows to a
+        list:
+      </p>
+      <CodeBlock
+        code={`<Skeleton data={user}>
+  {(user) => (
+    <>
+      <h2>{user.name}</h2>
+      <p>{user.bio}</p>
+    </>
+  )}
+</Skeleton>`}
+      />
+      <p>
+        It falls back to three grey lines if the function passes any of its data
+        to a component of yours, like <code>{"<Profile user={user} />"}</code>,
+        or formats a date with <code>Intl</code>, <code>toISOString</code> or
+        most date libraries. Pass a <code>sample</code> for those.
+      </p>
     </Section>
 
     <Section id="custom" title="Your own skeleton">

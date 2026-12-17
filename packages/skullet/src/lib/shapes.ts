@@ -1,6 +1,7 @@
 import { attempt } from "./shimmer";
 import { hash } from "./snapshot";
 import { store } from "./stored";
+import { canParse } from "./trusted";
 import { serialize } from "./visit";
 
 const STORAGE_KEY = "skullet:shapes";
@@ -251,6 +252,12 @@ export const recallShape = (key: string): string | null =>
 /** Markup from an earlier visit, with widths for its text: `fillStored` makes them words. */
 export const recallStored = (key: string): string | null =>
   read()[hash(key)] ?? null;
+
+/** Whether there's a shape to draw for `key`. */
+export function hasShape(key: string) {
+  follow(); // Read before the era is known, the store looks out of date and is deleted
+  return canParse() && (recallShape(key) ?? recallStored(key)) !== null;
+}
 
 /** Forgets the one shape under `key`, from this visit and from storage, and what's on screen under it. */
 export function forgetShape(key: string) {

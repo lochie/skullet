@@ -64,7 +64,7 @@ type WithOwnSkeleton = {
 };
 
 // Only reaches elements passed as children, not what a component renders internally
-const swapOwnSkeletons = (node: React.ReactNode): React.ReactNode => {
+export const swapOwnSkeletons = (node: React.ReactNode): React.ReactNode => {
   const swapped = React.Children.map(node, (child) => {
     if (!React.isValidElement<{ children?: React.ReactNode }>(child)) {
       return child;
@@ -96,7 +96,7 @@ const swapOwnSkeletons = (node: React.ReactNode): React.ReactNode => {
 const subscribe = () => () => {};
 
 // True while rendering on the server and hydrating that markup; false for anything rendered on the client
-const useServerRendered = () =>
+export const useServerRendered = () =>
   React.useSyncExternalStore(
     subscribe,
     () => false,

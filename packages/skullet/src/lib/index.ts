@@ -17,6 +17,7 @@ export {
   DURATIONS,
   FADE_DURATION,
   IMAGE_TIMEOUT,
+  TEXT_TAGS,
 } from "./constants";
 export {
   addStyles,
@@ -56,7 +57,7 @@ export type { GhostOptions } from "./ghost";
 export { copyOf } from "./snapshot";
 export { Memory } from "./memory";
 export type { MemoryOptions } from "./memory";
-export { forgetShapes, recallStored, shapeEra } from "./shapes";
+export { forgetShapes, hasShape, recallStored, shapeEra } from "./shapes";
 export {
   createSkeletonBox,
   DEFAULT_SKELETON_BOX_OPTIONS,
