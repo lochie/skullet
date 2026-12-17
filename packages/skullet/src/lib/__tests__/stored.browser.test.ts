@@ -554,6 +554,31 @@ describe("a stored shape at another width", () => {
     expect(box(comeBack(374).shape)).toEqual([64, 64]);
   });
 
+  it("wraps text beside an image as the real one does", () => {
+    const words = "Some words that run on past the end of a line or two";
+    const markup = Array.from(
+      { length: 10 },
+      (_, i) =>
+        `<div style="display: flex; gap: 12px"><img width="64" height="64" style="border-radius: 8px"><p style="margin: 0">${words.repeat(2).slice(i * 3)}</p></div>`,
+    ).join("");
+    const fitted: number[] = [];
+    const { remove } = Element.prototype;
+    const spy = vi
+      .spyOn(Element.prototype, "remove")
+      .mockImplementation(function (this: Element) {
+        if (this.isConnected && (this as HTMLElement).inert)
+          for (const image of this.querySelectorAll("img"))
+            fitted.push(image.getBoundingClientRect().width);
+        remove.call(this);
+      });
+    visit(markup, 374);
+    spy.mockRestore();
+    expect(fitted).toEqual(Array(10).fill(64));
+    expect(comeBack(374).shape.offsetHeight).toBe(
+      real(markup, 374).offsetHeight,
+    );
+  });
+
   it("wraps generic words closely at any other", () => {
     css(`p { margin: 0; font: 16px/24px sans-serif }`);
     const markup = `<p>${LINE.repeat(8)}</p>`;
