@@ -402,23 +402,50 @@ function shapeOf(
     : null;
 }
 
+const BAND = 64;
+const bandsOf = (top: number, bottom: number) => {
+  const first = Math.floor(top / BAND);
+  return Array.from(
+    { length: Math.floor(bottom / BAND) - first + 1 },
+    (_, i) => first + i,
+  );
+};
+
 function toBars(lines: Line[]): SkeletonRect[] {
   // Left to right, so each fragment only ever extends a bar to its left
   lines.sort((a, b) => a.left - b.left);
 
   const merged: Line[] = [];
-  for (const line of lines) {
-    const last = merged.find((m) => {
-      const overlap =
-        Math.min(m.bottom, line.bottom) - Math.max(m.top, line.top);
-      const shorter = Math.min(m.bottom - m.top, line.bottom - line.top);
-      const gap = line.left - m.right;
-      return (
-        overlap >= shorter / 2 &&
-        gap <= Math.max(m.fontSize, line.fontSize) * LINE_GAP
-      );
-    });
+  // By where on the page they are, as only lines beside each other can join
+  const bands = new Map<number, Set<number>>();
+  const place = ({ top, bottom }: Line, index: number) => {
+    for (const band of bandsOf(top, bottom)) {
+      const here = bands.get(band);
+      if (here) here.add(index);
+      else bands.set(band, new Set([index]));
+    }
+  };
 
+  for (const line of lines) {
+    let at = Infinity;
+    for (const band of bandsOf(line.top, line.bottom)) {
+      for (const index of bands.get(band) ?? []) {
+        const m = merged[index]!;
+        const overlap =
+          Math.min(m.bottom, line.bottom) - Math.max(m.top, line.top);
+        const shorter = Math.min(m.bottom - m.top, line.bottom - line.top);
+        const gap = line.left - m.right;
+        if (
+          index < at &&
+          overlap >= shorter / 2 &&
+          gap <= Math.max(m.fontSize, line.fontSize) * LINE_GAP
+        ) {
+          at = index;
+        }
+      }
+    }
+
+    const last = merged[at];
     if (last) {
       last.left = Math.min(last.left, line.left);
       last.right = Math.max(last.right, line.right);
@@ -427,7 +454,9 @@ function toBars(lines: Line[]): SkeletonRect[] {
       last.fontSize = Math.max(last.fontSize, line.fontSize);
       last.barTop = Math.min(last.barTop, line.barTop);
       last.barBottom = Math.max(last.barBottom, line.barBottom);
+      place(last, at);
     } else {
+      place(line, merged.length);
       merged.push({ ...line });
     }
   }
