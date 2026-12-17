@@ -1,5 +1,6 @@
 import {
   camelize,
+  cloneVNode,
   Comment,
   createApp,
   createSSRApp,
@@ -78,10 +79,22 @@ const slotsOf = ({ children }: VNode): Record<string, Slot> => {
     : { default: () => children as VNode[] };
 };
 
+// Still there, as a component can ask whether anyone listens
+const unheard = () => {};
+
+/** `props` with no listener of the page's, which made-up data must never reach. */
+const withoutListeners = (props: Props): Props =>
+  Object.fromEntries(
+    Object.entries(props).map(([name, value]) => [
+      name,
+      /^on[^a-z]/.test(name) ? unheard : value,
+    ]),
+  );
+
 /** What a node was given, without what Vue keeps for itself, and with what its scoped styles match by. */
 const givenTo = ({ props, scopeId }: VNode): Props => ({
   ...Object.fromEntries(
-    Object.entries(props ?? {}).filter(
+    Object.entries(withoutListeners(props ?? {})).filter(
       ([name]) => !/^(key$|ref$|ref_|onVnode)/.test(name),
     ),
   ),
@@ -114,7 +127,7 @@ function callFunctional(node: VNode, run: Run): Found[] {
     type(names ? props : given, {
       attrs,
       slots: slotsOf(node),
-      emit: () => {},
+      emit: unheard,
     } as never),
     run,
   );
@@ -210,12 +223,12 @@ function copyOf(type: ComponentOptions, hole: Hole["hole"], run: Run) {
     inheritAttrs: false,
     props: props as never,
     emits: type.emits as never,
-    setup(given: Props, { slots, attrs, emit }) {
+    setup(given: Props, { slots, attrs }) {
       let made: VNode | undefined;
       const make = () => {
         const scope = effectScope(true);
         run.scopes.push(scope);
-        const context = { slots, attrs, emit, expose: () => {} };
+        const context = { slots, attrs, emit: unheard, expose: () => {} };
         const state = scope.run(() => type.setup?.(given, context as never));
         if (typeof (state as Promise<unknown>)?.then === "function") {
           (state as Promise<unknown>).then(undefined, () => {});
@@ -341,6 +354,32 @@ function draw(slot: Slot, context: AppContext): Drawn<Markup[]> {
   return { result: close() ? result : [], asked };
 }
 
+/** `node` as Vue's server can render it, with no listener of the page's on anything in it. */
+function quiet<T>(node: T): T {
+  if (isStandIn(node)) return node;
+  if (Array.isArray(node)) return node.map(quiet) as T;
+  if (!isVNode(node)) return node;
+  const copy = cloneVNode(node) as VNode & { ssContent?: VNode | null };
+  if (copy.props && !isStandIn(copy.props)) {
+    copy.props = withoutListeners(copy.props);
+  }
+  const { children } = copy;
+  if (Array.isArray(children)) copy.children = quiet(children);
+  else if (children && typeof children === "object" && !isStandIn(children)) {
+    copy.children = Object.fromEntries(
+      Object.entries(children).map(([name, slot]) => [
+        name,
+        // With the data alone, as given a place to write to a compiled one gives no nodes back
+        typeof slot === "function"
+          ? (data: unknown) => quiet(slot(data))
+          : slot,
+      ]),
+    );
+  }
+  if (copy.ssContent) copy.ssContent = quiet(copy.ssContent);
+  return copy as T;
+}
+
 /** Draws `slot` on the server, where Vue compiles a template to write HTML. */
 async function drawHTML(
   slot: Slot,
@@ -350,7 +389,7 @@ async function drawHTML(
   await null;
   const { value, close } = makeStandIn({ callable: false });
   const { app, state } = apart(createSSRApp, context, () =>
-    slot({ data: value }),
+    quiet(slot({ data: value })),
   );
   const { asked } = state;
   try {

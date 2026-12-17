@@ -28,6 +28,19 @@ const PREDICATES = new Set(
 // Frameworks move these to the page's head, or they act
 export const DROPPED = new Set("title meta link base script".split(" "));
 const TEXT = new Set(TEXT_TAGS);
+const MEDIA = new Set(
+  "audio embed iframe image img input object source track video".split(" "),
+);
+
+/** Whether this is what a piece of media would load, which could be worked out from made-up data with no mark left to find. */
+export const isLoaded = (tag: string, name: string) =>
+  MEDIA.has(tag) &&
+  (/^(src|srcset|srcdoc|poster|data)$/i.test(name) ||
+    (tag === "image" && /href$/i.test(name)));
+
+/** These two have no box of their own with nothing to load; a video does, sized the same way. */
+export const boxFor = (tag: string) =>
+  tag === "embed" || tag === "object" ? "video" : tag;
 
 const standIns = new WeakSet<object>();
 export const isStandIn = (value: unknown) =>
@@ -270,7 +283,7 @@ export function cleanMarkup(nodes: Markup[]): Markup[] {
     const kept: Tagged["attrs"] = {};
     for (const [name, value] of Object.entries(attrs)) {
       // Nothing acts in a skeleton
-      if (/^on|^srcdoc$/i.test(name)) continue;
+      if (/^on|^srcdoc$/i.test(name) || isLoaded(tag, name)) continue;
       if (name === "class" && typeof value === "string") {
         kept[name] = cleanClass(value);
       } else if (name === "style") {
@@ -279,7 +292,9 @@ export function cleanMarkup(nodes: Markup[]): Markup[] {
       } else if (!isMade(value)) kept[name] = value;
     }
     // Its words would show in place of the picture
-    if (tag === "img" && !kept.src) kept.alt = "";
+    if (tag === "img") kept.alt = "";
+    const box = boxFor(tag);
+    if (box !== tag) return { tag: box, attrs: kept, kids: [], ns };
     const inside = clean(kids, tag, place);
     if (
       !TEXT.has(tag) ||
@@ -317,8 +332,17 @@ function itemsOf(kids: Markup[]) {
 const VOID = new Set(
   "area base br col embed hr img input link meta source track wbr".split(" "),
 );
-const TOKEN =
-  /<!--[^]*?-->|<(style|script|textarea|title)\b(?:[^>"]|"[^"]*")*>[^]*?<\/\1>|<\/([^\s>]+)>|<([a-z][^\s/>]*)((?:[^>"]|"[^"]*")*)>|[^<]+/gi;
+// What a browser reads as text up to the closing tag, whatever is in it
+const RAW = new Set(
+  "style script textarea title iframe noscript noembed noframes xmp".split(" "),
+);
+const COMMENT = /<!--(?!-?>)/y;
+const START = /<([a-z][^ \t\n\f\r"'<>/=]*)/iy;
+const ATTRIBUTE =
+  /[ \t\n\f\r]+([^ \t\n\f\r"'<>/=]+)(?:="([^"]*)")?(?=[ \t\n\f\r/>])/y;
+const CLOSE = /[ \t\n\f\r]*(\/?)>/y;
+const END = /<\/([a-z][^ \t\n\f\r"'<>/=]*)[ \t\n\f\r]*>/iy;
+const TEXTUAL = /[^<]+/y;
 
 const ENTITIES = { "&quot;": '"', "&#39;": "'", "&lt;": "<", "&gt;": ">" };
 const decode = (text: string) =>
@@ -331,34 +355,92 @@ const encode = (text: string) =>
     .replaceAll('"', "&quot;")
     .replaceAll("<", "&lt;");
 
-// Reads only what a framework's server writes, its escapes kept; gives up on anything else
+/**
+ * Reads what a framework's server writes, its escapes kept, each character once. It gives up on anything a
+ * browser could read differently, as what's harmless in an attribute could be written back as a tag.
+ */
 function parseMarkup(html: string): Markup[] {
+  const { count } = makeBudget();
   const open: { tag: string; kids: Markup[] }[] = [{ tag: "", kids: [] }];
-  let read = 0;
-  for (const found of html.matchAll(TOKEN)) {
-    const [token, raw, end, tag, rest = ""] = found;
-    read += token.length;
+  let at = 0;
+  let drawing = 0; // How many `svg` and `math` it's inside
+  const next = (pattern: RegExp) => {
+    pattern.lastIndex = at;
+    const found = pattern.exec(html);
+    if (found) at = pattern.lastIndex;
+    return found;
+  };
+  const upTo = (end: RegExp) => {
+    end.lastIndex = at;
+    const found = end.exec(html) ?? giveUp();
+    const inside = html.slice(at, found.index);
+    at = found.index;
+    return inside;
+  };
+  const isDrawing = (name: string) => name === "svg" || name === "math";
+
+  while (at < html.length) {
     const { kids } = open.at(-1)!;
-    if (token.startsWith("<!--")) continue;
-    if (raw) {
-      if (isMarked(token)) {
-        if (raw === "textarea") kids.push({ tag: raw, attrs: {}, kids: [] });
-      } else if (!DROPPED.has(raw)) kids.push({ raw: token });
-    } else if (end) {
-      if (open.length < 2 || open.pop()!.tag !== end) giveUp();
-    } else if (tag) {
-      const attrs: Tagged["attrs"] = {};
-      for (const [, name, value = ""] of rest.matchAll(
-        /([^\s=/"]+)(?:="([^"]*)")?/g,
-      )) {
-        attrs[name!] = name === "style" ? decode(value) : value;
+    const text = next(TEXTUAL);
+    if (text) {
+      count();
+      kids.push(text[0]);
+      continue;
+    }
+    if (next(COMMENT)) {
+      if (upTo(/-->/g).includes("--!>")) giveUp();
+      at += 3;
+      continue;
+    }
+    const end = next(END);
+    if (end) {
+      if (open.length < 2 || open.pop()!.tag !== end[1]) giveUp();
+      if (isDrawing(end[1]!)) drawing--;
+      continue;
+    }
+
+    const from = at;
+    const tag = (next(START) ?? giveUp())[1]!;
+    const name = tag.toLowerCase();
+    count();
+    const attrs: Tagged["attrs"] = {};
+    const seen = new Set<string>();
+    for (let found; (found = next(ATTRIBUTE)); ) {
+      const [, attribute, value = ""] = found;
+      const key = attribute!.toLowerCase();
+      if (seen.has(key)) giveUp(); // A browser keeps the first
+      seen.add(key);
+      attrs[attribute!] = key === "style" ? decode(value) : value;
+    }
+    const closed = !!(next(CLOSE) ?? giveUp())[1];
+
+    if (RAW.has(name)) {
+      if (closed) giveUp();
+      const inside = upTo(new RegExp(`</${name}(?=[ \\t\\n\\f\\r/>])`, "gi"));
+      // In a drawing it's markup after all, and a script's comment can hide its end
+      const hides = drawing ? "<" : name === "script" ? "<!--" : null;
+      if (hides && inside.includes(hides)) giveUp();
+      if (!next(END)) giveUp();
+      if (DROPPED.has(name)) continue;
+      const whole = html.slice(from, at);
+      if (/^(style|textarea)$/.test(name) && !isMarked(whole)) {
+        kids.push({ raw: whole });
+      } else if (name !== "style") {
+        kids.push({ tag, attrs: name === "textarea" ? {} : attrs, kids: [] });
       }
-      const node = { tag, attrs, kids: [] };
-      kids.push(node);
-      if (!VOID.has(tag) && !rest.endsWith("/")) open.push(node);
-    } else kids.push(token);
+      continue;
+    }
+    const node = { tag, attrs, kids: [] };
+    kids.push(node);
+    if (VOID.has(name)) continue;
+    if (closed) {
+      if (!drawing && !isDrawing(name)) giveUp(); // A browser would leave it open
+      continue;
+    }
+    if (isDrawing(name)) drawing++;
+    open.push(node);
   }
-  if (open.length > 1 || read !== html.length) giveUp();
+  if (open.length > 1) giveUp();
   return open[0]!.kids;
 }
 

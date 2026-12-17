@@ -32,3 +32,7 @@ export declare function underPolicy<T>(
   errors: string[];
   requests: string[];
 }>;
+
+export declare function svelteServer(
+  file: string,
+): Promise<(props: object) => string>;

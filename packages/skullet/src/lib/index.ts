@@ -94,6 +94,7 @@ export { Reveal } from "./reveal";
 export type { RevealOptions } from "./reveal";
 export { dummyName, dummyText } from "./dummy";
 export {
+  boxFor,
   cleanClass,
   cleanDrawn,
   cleanHTML,
@@ -101,6 +102,7 @@ export {
   cleanText,
   DROPPED,
   giveUp,
+  isLoaded,
   isMarked,
   isStandIn,
   makeBudget,

@@ -95,6 +95,28 @@ function bundle(framework, server, dev) {
   return bundles.get(key);
 }
 
+/** Svelte's server render of `file`, beside this one, given its props. */
+export async function svelteServer(file) {
+  const { outputFiles } = await build({
+    stdin: {
+      contents: `import { render } from "svelte/server"; import Page from ${JSON.stringify(file)}; export const go = (props) => render(Page, { props }).body;`,
+      resolveDir: here,
+    },
+    bundle: true,
+    write: false,
+    format: "cjs",
+    platform: "node",
+    plugins: [svelte("server", false)],
+  });
+  const module = { exports: {} };
+  new Function("module", "exports", "require", outputFiles[0].text)(
+    module,
+    module.exports,
+    require,
+  );
+  return module.exports.go;
+}
+
 /** Serves the app under a real policy header and hands `drive` its page; what the policy blocked and what went wrong come back with the result. */
 export async function underPolicy(
   browser,

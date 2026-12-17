@@ -294,6 +294,10 @@ Skullet uses the best it has, in this order:
    router or stores needs a `sample` to draw its layout, too, and Svelte content
    that writes to its context. Elsewhere, don't write to a store while a component
    renders or is made: it could keep a blank value from the made-up data.
+   Code that runs straight away in a component runs with made-up data, so one
+   that fetches there wants a `sample`, as does a Svelte one that calls a
+   callback there: the page's own would hear it. Images, frames and videos in it
+   load nothing, so size them with CSS, or with `width` and `height`.
 6. A few generic lines, with a warning in development.
 
 In development, skullet warns when a skeleton and its content differ in size,

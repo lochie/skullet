@@ -470,7 +470,12 @@ export const Docs = ({ downloads }: { downloads?: number }) => (
         that uses the app’s router or stores needs a <code>sample</code> to draw
         its layout, too, and Svelte content that writes to its context.
         Elsewhere, don’t write to a store while a component renders or is made:
-        it could keep a blank value from the made-up data.
+        it could keep a blank value from the made-up data. Code that runs
+        straight away in a component runs with made-up data, so one that fetches
+        there wants a <code>sample</code>, as does a Svelte one that calls a
+        callback there: the page’s own would hear it. Images, frames and videos
+        in it load nothing, so size them with CSS, or with <code>width</code>{" "}
+        and <code>height</code>.
       </p>
     </Section>
 

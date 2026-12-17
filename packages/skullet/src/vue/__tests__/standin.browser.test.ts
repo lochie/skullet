@@ -353,6 +353,38 @@ it("asks for nothing while there's no data", async () => {
   expect(asked.filter((name) => /%E2%81%A[BD]/i.test(name))).toEqual([]);
 });
 
+it("calls no listener of the page's until there's real data", async () => {
+  const heard: unknown[] = [];
+  const Picker = defineComponent({
+    props: { user: Object, onSave: Function },
+    emits: ["pick"],
+    setup(props: Any, { emit, attrs }: Any) {
+      watch(
+        () => props.user.id,
+        (id) => emit("pick", id),
+        { immediate: true },
+      );
+      attrs.onHover?.(props.user.id);
+      props.onSave(props.user.id);
+      return () => h("b", props.user.name);
+    },
+  } as Any) as Component;
+  const Plain = ({ user, onPick }: Any) => (onPick(user.id), h("i", user.name));
+  const listen = (id: unknown) => heard.push(id);
+  const state = show((user) =>
+    h("div", [
+      h(Picker, { user, onPick: listen, onHover: listen, onSave: listen }),
+      h(Plain, { user, onPick: listen }),
+    ]),
+  );
+  await nextTick();
+  expect(html()).toMatch(/^<div><b>.*<\/b><i>.*<\/i><\/div>$/);
+  expect(heard).toEqual([]);
+  state.data = { id: 7, name: "Ada" };
+  await nextTick();
+  expect(heard).toEqual([7, 7, 7, 7]);
+});
+
 it("calls the slot with nothing made up when there's something better", async () => {
   const seen: unknown[] = [];
   const slot = (data: Any) => (seen.push(data.name), h("p", data.name));

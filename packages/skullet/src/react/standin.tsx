@@ -2,12 +2,14 @@ import React from "react";
 import {
   ATTR_DUMMY,
   ATTR_STANDIN,
+  boxFor,
   cleanClass,
   cleanText,
   DROPPED,
   dummyName,
   giveUp,
   hasShape,
+  isLoaded,
   isMarked,
   isStandIn,
   makeBudget,
@@ -161,6 +163,8 @@ function makeCleaner() {
     if (isMarked(type)) giveUp();
     if (DROPPED.has(type)) return null;
     const kept = attributes(type, props);
+    const box = boxFor(type);
+    if (box !== type) return React.createElement(box, kept);
     const html = (props.dangerouslySetInnerHTML as { __html?: unknown })
       ?.__html;
     if (html !== undefined) {
@@ -220,6 +224,7 @@ function makeCleaner() {
     const kept: Props = {};
     for (const [name, value] of Object.entries(props)) {
       if (name === "ref" || name === "dangerouslySetInnerHTML") continue;
+      if (isLoaded(tag, name)) continue;
       if (name === "className" && typeof value === "string") {
         kept[name] = cleanClass(value);
       } else if (name === "style" && value && typeof value === "object") {
@@ -239,7 +244,7 @@ function makeCleaner() {
       }
     }
     // Its words would show in place of the picture
-    if (tag === "img" && !kept.src) kept.alt = "";
+    if (tag === "img") kept.alt = "";
     return kept;
   };
 
