@@ -26,7 +26,52 @@ const probe = `:scope [aria-hidden="true"] :is([style*="position: absolute"], [s
 // An empty, hidden <i> is an icon by convention, however its class draws it: it never waits for text
 const icon = `i[aria-hidden="true"]`;
 // The inner :is() looks spare, but WebKit ignores a descendant selector straight inside :not() in @scope
-const emptyText = `:scope :is(${text}):empty:not(:is(svg *, [${ATTR_IGNORE}], [${ATTR_IGNORE}] *, ${probe}, ${icon}))`;
+const untouched = `:not(:is(svg *, [${ATTR_IGNORE}], [${ATTR_IGNORE}] *, ${probe}, ${icon}))`;
+const emptyText = `:scope :is(${text}):empty${untouched}`;
+
+const WORDS = "000000 00000";
+const SENTENCES =
+  "0000 000000 00000 000 0000000 00 0000 00000 000000 0000 00000 000 00000 0000000 0000 00 000000 0000 00000 0000 000 000000";
+const firstOf = (count: number) =>
+  SENTENCES.split(" ").slice(0, count).join(" ");
+
+// Content shown before was really empty there, so only text still awaiting data gets more than a stub. What an element can tell of itself goes first, as each rule is tried on every element
+const awaiting = (tags: string, where = "") =>
+  `:scope :is(${tags}):empty${where}:is([${ATTR_GHOST}] *)${untouched}`;
+const CELLS = ":is(td, th, a, button, label)";
+const WORDY = "h1, h2, h3, h4, h5, h6, li, dt, td, th";
+const LONG = "p, dd";
+
+// What empty text is filled with by what its tag usually holds: a couple of words, or a couple of sentences
+const fill = (words: string, sentences: string, where = "") =>
+  [
+    [awaiting(LONG, where), sentences],
+    [awaiting(LONG, `${where}:is(${CELLS} *)`), words],
+    [awaiting(WORDY, where), words],
+  ]
+    .map(
+      ([selector, content]) => `
+  :where(${selector})::before {
+    content: "${content}";
+  }
+`,
+    )
+    .join("");
+
+// So siblings differ a little, as do list items and table rows: what's in one goes by its row
+const VARIED = [
+  ["3n + 2", "00000 000", firstOf(17)],
+  ["3n", "0000 000000", firstOf(15)],
+] as const;
+const FILLER =
+  fill(WORDS, SENTENCES) +
+  VARIED.map(([nth, words, sentences]) =>
+    fill(
+      words,
+      sentences,
+      `:is(:nth-child(${nth}):not(:is(:is(li, tr) *)), :is(li, tr):nth-child(${nth}) *)`,
+    ),
+  ).join("");
 
 // An ignored element with nothing in it, like a divider line: a surface like any container's, so on screen throughout
 export const KEPT = `:is([${ATTR_IGNORE}], [${ATTR_IGNORE}] *):empty:not(${media})`;
@@ -107,6 +152,12 @@ skullet-reveal[loading]:not(:defined) {
   /* A line to measure in empty text; content only, never a size, or a dot-sized span would grow round it; :where() so an icon's own ::before wins */
   :where(${emptyText})::before {
     content: "000000";
+  }
+${FILLER}
+  /* Sentences kept to one line don't push what's beside them, or the page, wider */
+  :where(${awaiting(LONG, `:not(:is(${CELLS} *))`)}) {
+    min-width: 0;
+    overflow-x: clip;
   }
 
   /* That line gives a decorative dot a baseline it won't have once loaded; layout containment takes it away */

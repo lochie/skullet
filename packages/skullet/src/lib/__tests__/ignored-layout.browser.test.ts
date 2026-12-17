@@ -80,7 +80,7 @@ it("keeps placeholder text for unmarked empty spans and table cells", () => {
   );
   load(root);
   for (const element of root.querySelectorAll("span, td")) {
-    expect(getComputedStyle(element, "::before").content).toBe('"000000"');
+    expect(getComputedStyle(element, "::before").content).toMatch(/^"0+/);
   }
 });
 

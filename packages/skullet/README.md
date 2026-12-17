@@ -280,7 +280,9 @@ Skullet uses the best it has, in this order:
 2. The data it last showed under the same `id`, so a reload is as close as its data.
 3. The shape remembered from a previous visit.
 4. Your `sample`.
-5. Plain children, rendered without their data.
+5. Plain children, rendered without their data. Empty text gets a length that
+   suits its tag: a couple of words for a heading, a couple of sentences for a
+   paragraph.
 6. A few generic lines, with a warning in development.
 
 In development, skullet warns when a skeleton and its content differ in size,

@@ -139,6 +139,8 @@ type Metrics = {
   capHeight: number;
   xHeight: number;
   descender: number; // ink of g, p, y
+  digit: number; // how wide filler's characters are
+  space: number;
 };
 
 const metricsByFont = new Map<string, Metrics | null>();
@@ -165,11 +167,70 @@ function metricsOf(style: CSSStyleDeclaration): Metrics | null {
       capHeight: box.actualBoundingBoxAscent,
       xHeight: up("xz"),
       descender: context.measureText("gjpqy").actualBoundingBoxDescent,
+      digit: context.measureText("0").width,
+      space: context.measureText(" ").width,
     };
   }
   metricsByFont.set(font, metrics);
   if (document.fonts?.status === "loading") unsettled.add(font);
   return metrics;
+}
+
+const px = (value: string) => parseFloat(value) || 0;
+
+// How much of the room left goes before text, by how it's aligned
+const roomBefore = (align: string) =>
+  /center|middle/.test(align) ? 0.5 : /right|end|bottom/.test(align) ? 1 : 0;
+
+// Filler in empty text is a pseudo-element, which no range reaches, so a block of it is wrapped here as the browser does
+function fillerLines(element: Element, style: CSSStyleDeclaration): DOMRect[] {
+  const rects = [...element.getClientRects()];
+  const box = rects[0];
+  if (style.display === "inline" || rects.length !== 1 || !box) return rects;
+  const content = getComputedStyle(element, "::before").content;
+  const metrics = metricsOf(style);
+  if (!metrics || !/^"[0 ]+"$/.test(content)) return rects;
+
+  const left = box.left + px(style.borderLeftWidth) + px(style.paddingLeft);
+  const top = box.top + px(style.borderTopWidth) + px(style.paddingTop);
+  const room =
+    box.right - px(style.borderRightWidth) - px(style.paddingRight) - left;
+  const height =
+    box.bottom - px(style.borderBottomWidth) - px(style.paddingBottom) - top;
+  const line = px(style.lineHeight) || metrics.ascent + metrics.descent;
+  // Sized by hand to less than a line
+  if (room <= 0 || height < line - 1) return rects;
+
+  const spacing = px(style.letterSpacing);
+  const space = metrics.space + spacing;
+  const widths: number[] = [];
+  for (const word of content.slice(1, -1).split(" ")) {
+    const width = word.length * (metrics.digit + spacing);
+    const last = widths.length - 1;
+    if (last >= 0 && widths[last]! + space + width <= room + 0.05) {
+      widths[last]! += space + width;
+    } else {
+      widths.push(width);
+    }
+  }
+  // Cut short, by a clamp or by never wrapping, it fills the last line it shows
+  const shown = Math.round(height / line);
+  if (widths.length > shown) widths.splice(shown - 1, Infinity, room);
+
+  const cell = style.display === "table-cell";
+  const y =
+    top +
+    (cell ? roomBefore(style.verticalAlign) : 0) *
+      (height - widths.length * line);
+  const align =
+    style.textAlign === "start" && style.direction === "rtl"
+      ? "end"
+      : style.textAlign;
+  return widths.map((wide, i) => {
+    const width = Math.min(wide, room);
+    const x = left + roomBefore(align) * (room - width);
+    return new DOMRect(x, y + i * line, width, line);
+  });
 }
 
 const TOPS: Record<TextTop, keyof Metrics> = {
@@ -383,8 +444,6 @@ function radiusOf(element: Element, style: CSSStyleDeclaration) {
     : style.borderRadius || "0px";
 }
 
-const px = (value: string) => parseFloat(value) || 0;
-
 // An svg's content box, unturned, about the middle of the box it takes up; one with a surface of its own is that box
 function shapeOf(
   element: Element,
@@ -583,7 +642,7 @@ export function measureSkeleton(
       }
 
       if (isEmptyText(element)) {
-        for (const rect of element.getClientRects()) {
+        for (const rect of fillerLines(element, style)) {
           addLine(rect, style, clip);
         }
         continue;

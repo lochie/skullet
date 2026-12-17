@@ -57,7 +57,9 @@ describe("empty elements while loading", () => {
       <h3 ${attribute} style="margin:0;font:20px/28px sans-serif"></h3>`,
     );
     load(root);
-    expect(root.querySelector("p")!.getBoundingClientRect().height).toBe(24);
+    const paragraph = root.querySelector("p")!.getBoundingClientRect().height;
+    expect(paragraph).toBeGreaterThanOrEqual(24);
+    expect(paragraph % 24).toBe(0);
     expect(root.querySelector("h3")!.getBoundingClientRect().height).toBe(28);
   });
 

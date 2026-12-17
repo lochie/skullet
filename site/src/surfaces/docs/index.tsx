@@ -433,8 +433,9 @@ export const Docs = ({ downloads }: { downloads?: number }) => (
     <Section id="plain" title="Plain children">
       <p>
         Toggle <code>loading</code> yourself and the children are measured as
-        they are. Empty text gets a typical line until a reveal remembers the
-        real shape.
+        they are. Empty text gets a length that suits its tag, a couple of words
+        for a heading or a couple of sentences for a paragraph, until a reveal
+        remembers the real shape.
       </p>
       <CodeBlock
         code={`<Skeleton loading={!user}>

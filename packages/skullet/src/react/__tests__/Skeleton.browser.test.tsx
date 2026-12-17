@@ -419,6 +419,30 @@ describe("Skeleton", () => {
   });
 });
 
+describe("empty text", () => {
+  it("guesses its length by tag: a heading a line, a paragraph more", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    render(
+      <Skeleton loading>
+        <div>
+          <h3 style={{ margin: 0 }}></h3>
+          <p style={{ margin: 0 }}></p>
+        </div>
+      </Skeleton>,
+    );
+    await Promise.resolve();
+    const ghost = container.querySelector("[skullet-ghost]")!;
+    const lines = (element: Element) =>
+      bones().filter((bone) => {
+        const { top } = bone.getBoundingClientRect();
+        const own = element.getBoundingClientRect();
+        return top >= own.top - 1 && top < own.bottom;
+      }).length;
+    expect(lines(ghost.querySelector("h3")!)).toBe(1);
+    expect(lines(ghost.querySelector("p")!)).toBeGreaterThan(1);
+  });
+});
+
 describe("onReveal", () => {
   it("is called once content has come in over a skeleton", async () => {
     const onReveal = vi.fn();
