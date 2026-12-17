@@ -358,7 +358,7 @@ export class Ghost {
 
     if (next !== this.source) {
       if (next === "recall" && html) {
-        const shape = restore(html, stored);
+        const shape = restore(html, stored, this.root);
         setApart(shape, this.root, ATTR_SNAPSHOT);
         this.snapshot.replaceChildren(shape);
         if (stored) fillStored(this.snapshot);

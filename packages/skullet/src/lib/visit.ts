@@ -1,8 +1,9 @@
+import { declarationsIn, FLAGS, NUMBERS, PLAIN } from "./allowed";
 import { ATTR_BLOCK, ATTR_IGNORE, ATTR_OWN } from "./constants";
 import { native } from "./native";
 import { GEOMETRY, SVG } from "./silhouette";
 import { cloneSized, isButton, packStyles, sanitize } from "./snapshot";
-import { declarationsIn, FLAGS, matching, NUMBERS, PLAIN } from "./stored";
+import { matching } from "./stored";
 import { type Vocabulary, vocabularyOf } from "./vocabulary";
 
 // Kept as they are, as none is read out or drawn; storage is stricter

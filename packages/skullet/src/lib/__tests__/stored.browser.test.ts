@@ -1390,10 +1390,68 @@ describe("the store", () => {
       `<x-planted class="box" html="a"><x-planted html="b">2</x-planted></x-planted><button is="x-planted-button" html="c">3</button><x-unknown>4</x-unknown>`,
     );
     expect(ran).not.toHaveBeenCalled();
-    expect(shape.querySelector("span.box > span")).not.toBeNull();
+    expect(shape.querySelector(".box > x-planted")).not.toBeNull();
     expect(shape.querySelector("button")).not.toBeNull();
+    expect(shape.querySelector("[is]")).toBeNull();
+
+    // Nor one the page has a class for only later
     expect(shape.querySelector("x-unknown")).not.toBeNull();
-    expect(shape.querySelector("[is], x-planted")).toBeNull();
+    customElements.define(
+      "x-unknown",
+      class extends HTMLElement {
+        connectedCallback() {
+          ran("late");
+        }
+      },
+    );
+    expect(ran).not.toHaveBeenCalled();
+  });
+
+  it("takes from a planted shape only what it could have stored", () => {
+    css(
+      `#main{color:red} [data-state="open"]{color:red} [x-cloak]{display:none}`,
+    );
+    const shape = plant(
+      `<div x-init="alert(1)" hx-get="/a" data-controller="b" data-state="open" name="c" id="config">1</div>` +
+        `<p id="main" colspan="2" width="calc(1px)" skullet-style="position: static; width: 50px; animation: spin 1s; --a: 1px; --b: evil">1</p>` +
+        `<p style="animation: spin 1s">1</p><img name="config" alt="">`,
+    );
+    const attributes = Array.from(
+      shape.querySelectorAll("div, p, img"),
+      (each) =>
+        each
+          .getAttributeNames()
+          .filter((name) => name !== "skullet-covered")
+          .map((name) => `${name}=${each.getAttribute(name)}`)
+          .join("|"),
+    );
+    expect(attributes).toEqual([
+      "data-state=open",
+      "id=main|colspan=2|style=position: static; width: 50px; --a: 1px;",
+      "",
+      "alt=",
+    ]);
+    expect("config" in window).toBe(false);
+  });
+
+  it("keeps the size of a custom tag, as CSS gives it", () => {
+    const tag = "x-styled";
+    css(
+      `${tag}{display:block;padding:7px;margin:3px 0;width:50%} .in > ${tag}:first-child{height:33px} ${tag} b{display:block;height:9px}`,
+    );
+    const markup = `<div class="in"><${tag}><b></b></${tag}><${tag}>Ada</${tag}></div><${tag} style="width:90px;display:inline-block;height:20px"></${tag}>`;
+    const live = real(markup);
+    const sizes = (root: Element) =>
+      [...root.querySelectorAll(`${tag}, .in, [style]`)].map((each) => {
+        const { width, height } = each.getBoundingClientRect();
+        return [width, height];
+      });
+    const expected = sizes(live);
+    live.remove();
+    visit(markup);
+    const { shape } = comeBack();
+    expect(shape.querySelector("[skullet-style]")).toBeNull();
+    expect(sizes(shape)).toEqual(expected);
   });
 });
 

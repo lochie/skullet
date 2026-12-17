@@ -1,6 +1,8 @@
+import { FLAGS, layoutOnly, NUMBERS } from "./allowed";
 import { ATTR_APART, ATTR_COVERED, ATTR_STYLE, MEDIA_TAGS } from "./constants";
 import { native } from "./native";
 import { parseInert } from "./trusted";
+import { type Vocabulary, vocabularyOf } from "./vocabulary";
 
 export const MEDIA = new Set(MEDIA_TAGS);
 export const REMOVED = `script, noscript, template, base, meta, link, [${ATTR_APART}]`;
@@ -161,22 +163,55 @@ export function pin(a: Element, b: HTMLElement) {
   }
 }
 
-/** `node`, or an unregistered element in its place where the page has registered one that would run. */
+const HTML = "http://www.w3.org/1999/xhtml";
+
+/** `node`, or in place of one the page has a class for, or may yet, an element that never becomes one. */
 function plain(node: Element) {
-  const { localName, attributes, childNodes } = native(node);
-  const registered = customElements.get(localName);
-  if (!registered && !native(node).hasAttribute("is")) return node;
-  const stand = document.createElement(registered ? "span" : localName);
+  const { localName, namespaceURI, attributes, childNodes } = native(node);
+  const isCustom = namespaceURI === HTML && localName.includes("-");
+  if (!isCustom && !native(node).hasAttribute("is")) return;
+  let stand = document.createElement(isCustom ? "span" : localName);
+  if (isCustom && /^[\w-]+$/.test(localName)) {
+    // CSS goes by a tag in any namespace, but only HTML's takes styles of its own: one with those stays, to keep its size
+    if (!native(node).hasAttribute(ATTR_STYLE)) {
+      stand = document.createElementNS(null, localName) as HTMLElement;
+    } else if (!customElements.get(localName)) return;
+  }
   for (const { name, value } of attributes) {
     if (name !== "is") stand.setAttribute(name, value);
   }
   stand.append(...childNodes);
   native(node).replaceWith(stand);
-  return stand;
 }
 
-/** Markup to draw from. `stored` is from an earlier visit, so anything could have written it: nothing in it may load. */
-export function restore(html: string, stored = false): DocumentFragment {
+/** Whether a stored shape can hold this: by itself, or only as a name the page's CSS selects by, as stylesheets are slow to read. */
+function isAllowed(
+  element: Element,
+  { name, value }: Attr,
+  words: () => Vocabulary,
+) {
+  if (
+    /^(class|dir|type|is)$/.test(name) || // `plain` goes by `is`, and leaves it out
+    name === ATTR_STYLE ||
+    FLAGS.has(name) ||
+    (NUMBERS.test(name) && /^\d{0,4}%?$/.test(value)) ||
+    (name === "aria-hidden" && value === "true") ||
+    (name === "alt" && !value) ||
+    (name === "value" && isButton(element))
+  ) {
+    return true;
+  }
+  if (name === "style") return false; // Only ever packed
+  if (name === "id") return words().has(`#${value}`);
+  return !!words().testsFor(name).length || words().has(`@${name}`);
+}
+
+/** Markup to draw from. `stored` is from an earlier visit, so anything could have written it: nothing in it may load, or act. */
+export function restore(
+  html: string,
+  stored = false,
+  page: Element = document.documentElement,
+): DocumentFragment {
   const content = parseInert(html);
   sanitize(content);
   if (!stored) {
@@ -186,19 +221,23 @@ export function restore(html: string, stored = false): DocumentFragment {
   for (const drawn of content.querySelectorAll("svg, style")) {
     drawn.replaceChildren();
   }
-  for (const found of content.querySelectorAll("*")) {
-    const node = plain(found);
+  let read: Vocabulary | undefined;
+  const words = () =>
+    (read ??= vocabularyOf(page.isConnected ? page : document.documentElement));
+  for (const node of content.querySelectorAll("*")) {
     const element = native(node);
     for (const attribute of [...element.attributes]) {
       const { name, value } = attribute;
       if (
         /(url|src|image|image-set)\(/i.test(value) ||
         value.includes("\\") || // CSS unescapes it, into a `url()` too
-        (value && /^(background|(.*:)?href)$/i.test(name))
+        (value && /^(background|(.*:)?href)$/i.test(name)) ||
+        !isAllowed(node, attribute, words)
       ) {
         element.removeAttributeNode(attribute);
-      }
+      } else if (name === ATTR_STYLE) attribute.value = layoutOnly(value);
     }
+    plain(node);
   }
   unpackStyles(content);
   return content;
