@@ -1,7 +1,10 @@
 import { defineConfig } from "vitest/config";
 import { playwright } from "@vitest/browser-playwright";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import type { BrowserCommand } from "vitest/node";
+import {
+  type BrowserCommand,
+  createViteServer as createServer,
+} from "vitest/node";
 
 // DOM nodes still alive after a forced collection, which only Chromium's CDP can report
 const liveNodes: BrowserCommand<[]> = async ({ context, page }) => {
@@ -11,6 +14,23 @@ const liveNodes: BrowserCommand<[]> = async ({ context, page }) => {
   const { metrics } = await cdp.send("Performance.getMetrics");
   await cdp.detach();
   return metrics.find((metric) => metric.name === "Nodes")!.value;
+};
+
+// HTML as a server renders it, with no `window` in sight
+const serve: BrowserCommand<[]> = async ({ project }) => {
+  const server = await createServer({
+    root: project.config.root,
+    configFile: false,
+    logLevel: "error",
+    server: { middlewareMode: true, hmr: false, ws: false },
+    optimizeDeps: { noDiscovery: true },
+  });
+  try {
+    const page = await server.ssrLoadModule("/src/react/__tests__/served.tsx");
+    return page.serve();
+  } finally {
+    await server.close();
+  }
 };
 
 // Geometry needs real layout, which happy-dom doesn't have — `*.browser.test.*` runs in Chromium and WebKit, for Safari
@@ -47,7 +67,7 @@ export default defineConfig({
             provider: playwright(),
             headless: true,
             screenshotFailures: false,
-            commands: { liveNodes },
+            commands: { liveNodes, serve },
             instances: [
               { browser: "chromium" },
               { browser: "webkit" },

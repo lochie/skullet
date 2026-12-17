@@ -11,6 +11,8 @@ export type Options = {
   theme?: SkulletTheme;
   box?: boolean;
   styles?: boolean;
+  /** No sample on the server either: React draws the content without data. */
+  bare?: boolean;
 };
 
 /** One app in each framework: a skeleton with no sample on the client, so it's drawn from memory, and with one on the server. */

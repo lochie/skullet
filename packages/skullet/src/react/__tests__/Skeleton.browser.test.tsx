@@ -281,10 +281,6 @@ describe("Skeleton", () => {
         {(user) => <Card user={user} />}
       </Skeleton>,
     );
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("Nothing to draw a skeleton from"),
-    );
-
     await Promise.resolve(); // Measured a microtask on
     render(
       <Skeleton id="suggest" data={ADA}>
@@ -293,6 +289,18 @@ describe("Skeleton", () => {
     );
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining(`sample={{"name":"Xxx Xxxxxxxx"`),
+    );
+  });
+
+  it("warns when a function can't be drawn without data", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    render(
+      <Skeleton id="undrawable" data={null as { at: string } | null}>
+        {({ at }) => <time>{new Date(at).toISOString()}</time>}
+      </Skeleton>,
+    );
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("Nothing to draw a skeleton from"),
     );
   });
 

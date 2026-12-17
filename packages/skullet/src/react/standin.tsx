@@ -1,5 +1,12 @@
 import React from "react";
-import { ATTR_DUMMY, dummyName, dummyText, hasShape, TEXT_TAGS } from "../lib";
+import {
+  ATTR_DUMMY,
+  ATTR_STANDIN,
+  dummyName,
+  dummyText,
+  hasShape,
+  TEXT_TAGS,
+} from "../lib";
 import { swapOwnSkeletons, useServerRendered } from "./parts";
 
 /*
@@ -130,8 +137,29 @@ const marked = (text: string) =>
       );
 const isMarked = (text: string) => marked(text).search(MARKED) >= 0;
 
-/** Which item of which list something is in, and how many texts came before it there. */
-type Place = { row: number | null; texts: number };
+const hasOwnSkeleton = (type: unknown) =>
+  !isStandIn(type) && !!(type as { Skeleton?: unknown }).Skeleton;
+
+type Component = (props: Props, ref: null) => unknown;
+
+/** The function an element's component is, through any `memo` or `forwardRef`; null for a class, a provider or a lazy one. */
+function componentOf(node: unknown): Component | null {
+  if (isStandIn(node) || !React.isValidElement(node)) return null;
+  let type: unknown = node.type;
+  if (PLAIN.has(type) || hasOwnSkeleton(type)) return null;
+  while (type && !isStandIn(type)) {
+    if (typeof type === "function") {
+      const isClass = type.prototype instanceof React.Component;
+      return isClass ? null : (type as Component);
+    }
+    const wrapper = type as { type?: unknown; render?: unknown };
+    type = wrapper.render ?? wrapper.type;
+  }
+  return null;
+}
+
+/** Which item of which list something is in, how many texts came before it there, and whether React mounts what it's in. */
+type Place = { row: number | null; texts: number; mounted: boolean };
 
 type Placed = { kid: unknown; item: Place | null };
 
@@ -159,19 +187,35 @@ function makeCleaner() {
     return Object.values(value).some(isMade);
   };
 
+  /** Whether a component is given anything made up itself, whatever the elements it's given hold. */
+  const isGiven = ({ children, ref: _ref, ...props }: Props) =>
+    [...Object.values(props), ...[children].flat(Infinity)].some(
+      (value) => !React.isValidElement(value) && isMade(value),
+    );
+
   // Flat, so React sees fixed places, and keys made of stand-ins can't repeat
   const flatten = (
     children: unknown,
     place: Place,
     item: Place | null = null,
   ): Placed[] => {
-    if (!Array.isArray(children)) return [{ kid: children, item }];
+    if (!Array.isArray(children)) {
+      const component = componentOf(children);
+      if (!component) return [{ kid: children, item }];
+      const { props } = children as React.ReactElement<Props>;
+      // In a provider or a class, one that's given nothing made up is mounted too, as it may read their context
+      if (place.mounted && !isGiven(props)) return [{ kid: children, item }];
+      count();
+      return flatten(component(props, null), place, item);
+    }
     const mapped = isMapped(children);
     return children.flatMap((kid, i) =>
       flatten(
         kid,
         place,
-        mapped ? { row: (place.row ?? 0) * ROWS + i, texts: 0 } : item,
+        mapped
+          ? { ...place, row: (place.row ?? 0) * ROWS + i, texts: 0 }
+          : item,
       ),
     );
   };
@@ -180,7 +224,7 @@ function makeCleaner() {
   const next = (place: Place, inRow = place.row !== null) =>
     [(place.row ?? 0) + 2 * place.texts++, inRow] as const;
 
-  // `tag` is null in a component of the author's, which must never be given a stand-in
+  // `tag` is null straight inside a component React mounts, which must never be given made-up text
   const clean = (
     children: unknown,
     tag: string | null,
@@ -233,19 +277,7 @@ function makeCleaner() {
     }
 
     if (typeof type !== "string") {
-      if (isStandIn(type)) giveUp();
-      const given: Props = {};
-      for (const [name, value] of Object.entries(props)) {
-        if (name === "ref") continue;
-        if (React.isValidElement(value)) given[name] = element(value, place);
-        else if (isMade(value)) giveUp();
-        else given[name] = value;
-      }
-      return React.createElement(
-        type as React.ComponentType<Props>,
-        given,
-        ...clean(children, null, place),
-      );
+      return mounted(node, place);
     }
 
     if (isMarked(type)) giveUp();
@@ -263,6 +295,32 @@ function makeCleaner() {
     }
     const kids = clean(children, type, place);
     return filled(type, kept, kids, place, isItem);
+  };
+
+  /** A component React has to mount, as it can't be called: never with anything made up, as its effects run. */
+  const mounted = (node: React.ReactElement<Props>, place: Place) => {
+    const { children, ...props } = node.props;
+    if (isStandIn(node.type) || isGiven(props)) giveUp();
+    const outer = place.mounted;
+    place.mounted = true;
+    const given: Props = {};
+    for (const [name, value] of Object.entries(props)) {
+      if (name === "ref") continue;
+      if (React.isValidElement(value)) {
+        const nodes = clean(value, null, place);
+        given[name] =
+          nodes.length === 1
+            ? nodes[0]
+            : React.createElement(React.Fragment, null, ...nodes);
+      } else given[name] = value;
+    }
+    const kids = clean(children, null, place);
+    place.mounted = outer;
+    return React.createElement(
+      node.type as React.ComponentType<Props>,
+      given,
+      ...kids,
+    );
   };
 
   // An empty one is filled by the stylesheet, with the text chosen here; a paragraph that's an item itself is a page's, not a row's
@@ -322,6 +380,7 @@ export function renderStandIn(
     const nodes = makeCleaner()(render(value as never), "div", {
       row: null,
       texts: 0,
+      mounted: false,
     });
     if (!close()) return null;
     return React.createElement(React.Fragment, null, ...nodes);
@@ -337,10 +396,74 @@ type StandInProps = {
   remember?: boolean;
 };
 
-/** Once for each skeleton, in a component of its own so any hooks `render` calls are too. */
+type Drawn = { nodes?: React.ReactNode };
+type ProbeProps = Pick<StandInProps, "render"> & { drawn: Drawn };
+
+/**
+ * Calls the author's components, then sets state: React throws that render away and starts over, their effects
+ * with it. Not by suspending, as React holds back whatever resolves within 300ms (500ms in 18) of a fallback.
+ */
+const Probe = ({ render, drawn }: ProbeProps) => {
+  const [, startOver] = React.useReducer(() => true, false);
+  if (drawn.nodes === undefined) {
+    drawn.nodes = swapOwnSkeletons(renderStandIn(render)) ?? null;
+    startOver();
+  }
+  return null;
+};
+
+const Result = ({ drawn }: { drawn: Drawn }) => <>{drawn.nodes}</>;
+
+/** Takes the probe out once it's done, as React would expect the hooks it called of its next render. */
+class Draw extends React.Component<
+  Pick<StandInProps, "render">,
+  { probing: boolean }
+> {
+  state = { probing: true };
+  drawn: Drawn = {};
+
+  // Rendered again before it's out, as in a hidden `Activity`: what it drew stands
+  static getDerivedStateFromError() {
+    return { probing: false };
+  }
+
+  componentDidMount() {
+    this.setState({ probing: false });
+  }
+
+  render() {
+    const { drawn } = this;
+    // Siblings render in order, so the result has what the probe drew
+    return (
+      <>
+        {this.state.probing && (
+          <Probe render={this.props.render} drawn={drawn} />
+        )}
+        <Result drawn={drawn} />
+      </>
+    );
+  }
+}
+
+const ServerMarkup = ({ render }: Pick<StandInProps, "render">) => (
+  <div {...{ [ATTR_STANDIN]: "" }}>
+    {swapOwnSkeletons(renderStandIn(render))}
+  </div>
+);
+
+// Hydration leaves the server's markup as it is, so no component is called or mounted again; one element, as React 19 empties it for a new `__html` object
+const SERVED = (
+  <div
+    {...{ [ATTR_STANDIN]: "" }}
+    suppressHydrationWarning
+    dangerouslySetInnerHTML={{ __html: "" }}
+  />
+);
+
+/** Once for each skeleton. */
 export const StandIn = React.memo(
   ({ render, id, remember }: StandInProps) => {
-    const serverRendered = useServerRendered();
+    const [serverRendered] = React.useState(useServerRendered());
     // Not on the server's own markup, which has to match and keeps the shape it was painted at
     const [known] = React.useState(
       () =>
@@ -349,7 +472,14 @@ export const StandIn = React.memo(
         remember !== false &&
         hasShape(id),
     );
-    return known ? null : <>{swapOwnSkeletons(renderStandIn(render))}</>;
+    if (serverRendered) {
+      return typeof window === "undefined" ? (
+        <ServerMarkup render={render} />
+      ) : (
+        SERVED
+      );
+    }
+    return known ? null : <Draw render={render} />;
   },
   () => true,
 );

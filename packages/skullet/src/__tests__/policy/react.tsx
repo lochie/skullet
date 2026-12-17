@@ -34,7 +34,7 @@ export const Page = ({
 
 export const app: App = {
   mount(root, options, hydrate) {
-    const page = <Page {...options} sample={hydrate} />;
+    const page = <Page {...options} sample={hydrate && !options.bare} />;
     if (hydrate) flushSync(() => void hydrateRoot(root, page));
     else {
       mounted = createRoot(root);

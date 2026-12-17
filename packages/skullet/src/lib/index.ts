@@ -1,5 +1,6 @@
 export {
   ATTR_DUMMY,
+  ATTR_STANDIN,
   ATTR_BAR,
   ATTR_BLOCK,
   ATTR_RECT,

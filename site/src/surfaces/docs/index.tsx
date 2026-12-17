@@ -459,10 +459,12 @@ export const Docs = ({ downloads }: { downloads?: number }) => (
 </Skeleton>`}
       />
       <p>
-        It falls back to three grey lines if the function passes any of its data
-        to a component of yours, like <code>{"<Profile user={user} />"}</code>,
-        or formats a date with <code>Intl</code>, <code>toISOString</code> or
-        most date libraries. Pass a <code>sample</code> for those.
+        Your own components, like <code>{"<Profile user={user} />"}</code>, are
+        called with that data too, but their effects never run. It falls back to
+        three grey lines if the data goes to a class, a context provider or a
+        lazy component, or if a date is formatted with <code>Intl</code>,{" "}
+        <code>toISOString</code> or most date libraries. Pass a{" "}
+        <code>sample</code> for those.
       </p>
     </Section>
 

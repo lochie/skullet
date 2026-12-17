@@ -79,13 +79,16 @@ const reveal = async (page: Page, name: string) => {
   }, name);
 };
 
-const load = async (page: Page) => {
-  await page.evaluate(() => window.set(null));
-  await page.waitForFunction(() =>
+const drawn = (page: Page) =>
+  page.waitForFunction(() =>
     document
       .querySelector("[skullet-layer]")
       ?.shadowRoot?.querySelector("[skullet-rect]"),
   );
+
+const load = async (page: Page) => {
+  await page.evaluate(() => window.set(null));
+  await drawn(page);
 };
 
 describe.concurrent.each(["chromium", "webkit"] as const)("%s", (name) => {
@@ -201,6 +204,51 @@ describe.concurrent.each(["chromium", "webkit"] as const)("%s", (name) => {
       30_000,
     );
   });
+
+  it.each(["react 18", "react 19"] as const)(
+    "%s draws and hydrates content without a sample or a style attribute",
+    async (framework) => {
+      const options = { ...nonced, box: false, bare: true };
+      const { result, violations, errors } = await visit(
+        {
+          framework,
+          policy: `${TRUSTED}; trusted-types skullet; ${STRICT}; style-src-attr 'none'`,
+          options,
+          server: true,
+          css: framework === "react 18",
+        },
+        async (page) => {
+          await drawn(page);
+          const look = () =>
+            page.evaluate(() => {
+              const holder = document.querySelector("[skullet-standin]")!;
+              return {
+                display: getComputedStyle(holder).display,
+                html: holder.innerHTML,
+              };
+            });
+          const before = { ...(await look()), ...(await skeleton(page)) };
+          await page.evaluate(
+            (options) => window.start(options, true),
+            options,
+          );
+          await page.waitForTimeout(100);
+          const after = { ...(await look()), ...(await skeleton(page)) };
+          await reveal(page, "Ada");
+          return { before, after };
+        },
+      );
+      // The page's own inline style, as it's parsed
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toMatch(/^style-src-attr/);
+      expect(errors.filter((error) => !/style/i.test(error))).toEqual([]);
+      expect(result.before.display).toBe("contents");
+      expect(result.before.html).toContain("skullet-dummy");
+      expect(result.before.bones.length).toBeGreaterThan(0);
+      expect(result.after).toEqual(result.before);
+    },
+    30_000,
+  );
 
   it("keeps a stylesheet for what outlives a React 19 provider, or comes after it", async () => {
     const { result } = await visit(

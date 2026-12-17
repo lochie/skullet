@@ -14,6 +14,7 @@ import {
   ATTR_REVEAL,
   ATTR_STATUS,
   ATTR_SNAPSHOT,
+  ATTR_STANDIN,
   ATTR_XRAY,
   BASE,
   MEDIA_TAGS,
@@ -140,6 +141,10 @@ skullet-reveal[loading]:not(:defined) {
   display: block;
   background-color: ${BASE};
   background-repeat: no-repeat;
+}
+
+[${ATTR_STANDIN}] {
+  display: contents;
 }
 
 /* Holds its own light; no weight, so any position given to it wins */
