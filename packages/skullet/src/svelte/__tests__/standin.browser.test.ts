@@ -1,8 +1,11 @@
 import { flushSync, mount, unmount } from "svelte";
 import { bonesIn } from "@skullet/test-cases";
+import { get, writable } from "svelte/store";
 import { afterEach, expect, it, vi } from "vitest";
 import { forgetShapes } from "../../lib";
 import People from "./People.svelte";
+import Readers from "./Readers.svelte";
+import { shared } from "./store.svelte";
 
 let app: ReturnType<typeof mount> | null = null;
 
@@ -27,7 +30,7 @@ const asked = () =>
   performance
     .getEntriesByType("resource")
     .map(({ name }) => name)
-    .filter((name) => /zzskullet/i.test(name));
+    .filter((name) => /%E2%81%A[BD]/i.test(name));
 
 it("draws the components a snippet gives its data to, running no effect of theirs", async () => {
   const error = vi.spyOn(console, "error");
@@ -69,3 +72,50 @@ it.each(["bad", "endless"])(
     expect(error).not.toHaveBeenCalled();
   },
 );
+
+const read = (does: string) => {
+  const team = {
+    name: "Design",
+    once: "",
+    rename(name: string) {
+      team.name = name;
+    },
+  };
+  const count = writable<unknown>(2);
+  const given = { team, count, t: (key: string) => `${key}!` };
+  const target = document.body.appendChild(document.createElement("div"));
+  app = mount(Readers, { target, props: { does, given } });
+  flushSync();
+  return { team, count };
+};
+const land = () => {
+  (app as unknown as { set: (user: object) => void }).set({ name: "Ada" });
+  flushSync();
+};
+
+it("draws what only reads its context", () => {
+  read("nothing");
+  expect(ghost().querySelector("p")!.textContent).toBe("Name!, Design, 2");
+});
+
+it.each(["once", "method", "store", "update", "translate"])(
+  "falls back when made-up data could reach its context, by %s, and leaves it as it was",
+  async (does) => {
+    const { team, count } = read(does);
+    await later();
+    expect(ghost().childElementCount).toBe(0);
+    expect(bonesIn(document.body)).toHaveLength(3);
+    expect([team.name, team.once, get(count)]).toEqual(["Design", "", 2]);
+    land();
+    expect(document.querySelector("b")!.textContent).toBe("Ada");
+    if (does === "once") expect(team.once).toBe("Ada");
+  },
+);
+
+it("leaves nothing that can be read in a module's state", () => {
+  read("module");
+  expect(shared.once).not.toMatch(/[\x20-\x7e]/);
+  land();
+  expect(shared.last).toBe("Ada");
+  expect(document.querySelector("i")!.textContent).not.toMatch(/[\x20-\x7e]/);
+});

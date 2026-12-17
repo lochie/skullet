@@ -524,3 +524,42 @@ it("keeps what the server drew as it hydrates, then reveals over it", async () =
   expect(server.textContent).toContain("Wrote the first program.");
   act(() => hydrated.unmount());
 });
+
+it("leaves nothing that can be read in a store written to while rendering, nor the page's title", async () => {
+  document.title = "Team";
+  const shared = { once: "", last: "" };
+  const Store = createContext({ once: "", last: "" });
+  const given = { once: "", last: "" };
+  const Writer = ({ user }: Any) => {
+    for (const store of [shared, useContext(Store)]) {
+      store.last = document.title = `${user.name}`;
+      store.once ||= store.last;
+    }
+    return (
+      <p>
+        {user.name} {shared.once}
+      </p>
+    );
+  };
+  const show = (data: unknown) =>
+    act(async () =>
+      root!.render(
+        <Store.Provider value={given}>
+          <Skeleton data={data}>
+            {(user: Any) => <Writer user={user} />}
+          </Skeleton>
+        </Store.Provider>,
+      ),
+    );
+  await show(null);
+  expect(ghost().querySelector("p")).not.toBeNull();
+  expect(document.title).toBe("Team");
+  for (const { once } of [shared, given]) {
+    expect(once).not.toMatch(/[\x20-\x7e]/);
+  }
+  await show({ name: "Ada" });
+  expect([shared.last, given.last, document.title]).toEqual(
+    Array(3).fill("Ada"),
+  );
+  expect(container.textContent).toMatch(/Ada [^\x20-\x7e]*$/);
+});

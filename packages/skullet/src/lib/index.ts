@@ -89,11 +89,11 @@ export type {
 export { sweep } from "./sweep";
 export { exitDuration } from "./reveals";
 export { imageReady, pendingImages } from "./images";
+export { makeReader } from "./readonly";
 export { Reveal } from "./reveal";
 export type { RevealOptions } from "./reveal";
 export { dummyName, dummyText } from "./dummy";
 export {
-  BLANK,
   cleanClass,
   cleanDrawn,
   cleanHTML,

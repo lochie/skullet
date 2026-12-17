@@ -63,6 +63,28 @@ const dangling = await page.evaluate(
 );
 if (dangling) failures.push(`${dangling} panes filtered by a removed filter`);
 
+// What made-up text reads as (`MARK` in the library): left in the page, it must take no room
+const sizes = await page.evaluate(() =>
+  ["inherit", "serif", "sans-serif", "monospace", "system-ui"].flatMap(
+    (family) => {
+      const size = (text) => {
+        const block = document.createElement("div");
+        block.style.cssText = `position: absolute; white-space: nowrap; font-family: ${family}`;
+        block.textContent = text;
+        document.body.append(block);
+        const { width, height } = block.getBoundingClientRect();
+        block.remove();
+        return [width, height];
+      };
+      const plain = size("Ada");
+      const made = size("Ada\u206B\u206D\u206B\u206D");
+      const same = made.every((each, i) => Math.abs(each - plain[i]) <= 0.1);
+      return same ? [] : [`${family}: ${plain} became ${made}`];
+    },
+  ),
+);
+for (const each of sizes) failures.push(`made-up text takes room in ${each}`);
+
 await browser.close();
 if (failures.length) {
   console.error([...new Set(failures)].join("\n"));

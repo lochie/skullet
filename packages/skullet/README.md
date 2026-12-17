@@ -291,7 +291,9 @@ Skullet uses the best it has, in this order:
    waits, as one does that formats a date with `Intl`, `toISOString` or most date
    libraries, or, in React, if the data goes to a class, a context provider or a
    lazy component: pass a `sample` for those. Vue content that uses the app's
-   router or stores needs a `sample` to draw its layout, too.
+   router or stores needs a `sample` to draw its layout, too, and Svelte content
+   that writes to its context. Elsewhere, don't write to a store while a component
+   renders or is made: it could keep a blank value from the made-up data.
 6. A few generic lines, with a warning in development.
 
 In development, skullet warns when a skeleton and its content differ in size,

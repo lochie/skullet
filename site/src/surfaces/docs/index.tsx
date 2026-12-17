@@ -468,7 +468,9 @@ export const Docs = ({ downloads }: { downloads?: number }) => (
         libraries, or, in React, if the data goes to a class, a context provider
         or a lazy component. Pass a <code>sample</code> for those. Vue content
         that uses the app’s router or stores needs a <code>sample</code> to draw
-        its layout, too.
+        its layout, too, and Svelte content that writes to its context.
+        Elsewhere, don’t write to a store while a component renders or is made:
+        it could keep a blank value from the made-up data.
       </p>
     </Section>
 

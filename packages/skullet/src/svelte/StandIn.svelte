@@ -11,11 +11,11 @@
   import {
     ATTR_GHOST,
     ATTR_STANDIN,
-    BLANK,
     cleanDrawn,
     cleanHTML,
     hasShape,
     keepChoices,
+    makeReader,
     makeStandIn,
   } from '../lib';
   import Self from './StandIn.svelte';
@@ -32,10 +32,17 @@
   const context = getAllContexts();
 
   function draw<T>(read: (options: { props: Props; context: typeof context }) => T) {
-    const { value, close } = makeStandIn({ mark: BLANK });
+    const { value, close } = makeStandIn({ addresses: true });
+    let refused = false;
+    const reader = makeReader(() => (refused = true));
+    // Skullet's own as it is
+    const readable = new Map(
+      [...context].map(([key, given]) => [key, key === 'skullet' ? given : reader(given)]),
+    );
+    const given = { children: props.children, value };
     try {
-      const drawn = read({ props: { children: props.children, value }, context });
-      return close() ? drawn : null;
+      const drawn = read({ props: given, context: readable });
+      return close() && !refused ? drawn : null;
     } catch {
       close();
       return null;

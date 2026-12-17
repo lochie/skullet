@@ -7,10 +7,15 @@ import { dummyName, dummyText } from "./dummy";
  * trace of it taken out. Anything that can't be told throws, and the wrapper draws the generic lines instead.
  */
 
-export const MARK = "zzskulletzz"; // Letters only, so URL encoding and casing leave it recognisable
-// For elements that are really made: as a whole address, it asks the network for nothing
-export const BLANK = `data:,${MARK}`;
-const MARKED = /(?:data(?::|%3A)(?:,|%2C))?zzskulletzz/gi;
+// Deprecated, so no text has them, and nothing draws them: left in a store or a title, it can't be read
+export const MARK = "\u206B\u206D\u206B\u206D";
+// What a field named for an address reads as where elements are really made: as a whole one, it asks for nothing
+const ADDRESS = `data:,${MARK}`;
+const ADDRESSES =
+  /(?:src|ur[il]|href|link|image|img|photo|picture|pic|avatar|thumb|thumbnail|cover|poster|logo|icon|banner|video)s?$/i;
+// Cut short or URL-encoded, too
+const MARKED =
+  /(?:data(?::|%3A)(?:,|%2C))?(?:[\u206B\u206D]{2,}|(?:%E2%81%A[BD]){2,})|^[\u206B\u206D]$/gi;
 
 const READS = 5000;
 const DEPTH = 20; // Fields of fields, so following `next` ends
@@ -42,14 +47,15 @@ const METHODS = new Set(
 );
 
 /** `callable` ones are functions, so any field can be called; Vue lists nothing for a function, so its are objects. */
-export function makeStandIn({ callable = true, mark = MARK } = {}) {
+export function makeStandIn({ callable = true, addresses = false } = {}) {
   let left = READS;
   let open = true;
+  const title = typeof document === "undefined" ? "" : document.title;
 
-  const make = (depth: number, called = callable): unknown => {
+  const make = (depth: number, called = callable, mark = MARK): unknown => {
     if (open && depth > DEPTH) giveUp();
     const fields = new Map<PropertyKey, unknown>();
-    const item = () => make(depth + 1);
+    const item = () => make(depth + 1, callable, mark);
     const rows = () => Array.from({ length: ROWS }, item);
 
     const read = (name: PropertyKey): unknown => {
@@ -89,7 +95,12 @@ export function makeStandIn({ callable = true, mark = MARK } = {}) {
       const key = String(name);
       if (key.startsWith("__v_")) return undefined; // How Vue knows its own
       if (PREDICATES.has(key)) return () => false;
-      return make(depth + 1, callable || METHODS.has(key));
+      const isMethod = METHODS.has(key);
+      // `photos[0]` and `photo.trim()` are as much of one as `photo`
+      const same = isMethod || /^\d+$/.test(key);
+      const reads =
+        addresses && ADDRESSES.test(key) ? ADDRESS : same ? mark : MARK;
+      return make(depth + 1, callable || isMethod, reads);
     };
 
     const spend = () => {
@@ -122,9 +133,13 @@ export function makeStandIn({ callable = true, mark = MARK } = {}) {
 
   return {
     value: make(0),
-    /** Nothing is counted from here, as a timer it left behind must not throw. False once a limit was met, even if the throw was caught. */
+    /** Puts back the page's title. Nothing is counted from here, as a timer it left behind must not throw. False once a limit was met, even if the throw was caught. */
     close: () => {
       open = false;
+      // Only a made-up one, as the page may have set its own
+      if (typeof document !== "undefined" && isMarked(document.title)) {
+        document.title = title;
+      }
       return left >= 0;
     },
   };
@@ -132,7 +147,7 @@ export function makeStandIn({ callable = true, mark = MARK } = {}) {
 
 // What arithmetic and dates make of it, marked like the rest
 const marked = (text: string) =>
-  text.startsWith("data:") && !text.startsWith(BLANK)
+  text.startsWith("data:") && !text.startsWith(ADDRESS)
     ? text
     : text.replace(
         /(^|\W)NaN|Invalid Date/g,

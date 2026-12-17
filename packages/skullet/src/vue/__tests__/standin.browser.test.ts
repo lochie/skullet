@@ -350,7 +350,7 @@ it("asks for nothing while there's no data", async () => {
   const asked = performance
     .getEntriesByType("resource")
     .map(({ name }) => name);
-  expect(asked.filter((name) => /zzskullet/i.test(name))).toEqual([]);
+  expect(asked.filter((name) => /%E2%81%A[BD]/i.test(name))).toEqual([]);
 });
 
 it("calls the slot with nothing made up when there's something better", async () => {
@@ -362,4 +362,25 @@ it("calls the slot with nothing made up when there's something better", async ()
   state.data = null;
   await nextTick();
   expect(seen.every((name) => typeof name === "string")).toBe(true);
+});
+
+it("leaves nothing that can be read in a module's store, nor the page's title", async () => {
+  document.title = "Team";
+  const store = { once: "", last: "" };
+  const Writer = defineComponent({
+    props: ["user"],
+    setup(props) {
+      store.last = document.title = `${props.user.name}`;
+      store.once ||= store.last;
+      return () => h("p", `${props.user.name} ${store.once}`);
+    },
+  });
+  const state = show((user) => h(Writer, { user }));
+  await nextTick();
+  expect(document.title).toBe("Team");
+  expect(store.once).not.toMatch(/[\x20-\x7e]/);
+  state.data = { name: "Ada" };
+  await nextTick();
+  expect([store.last, document.title]).toEqual(["Ada", "Ada"]);
+  expect(container.textContent).toMatch(/Ada [^\x20-\x7e]*$/);
 });

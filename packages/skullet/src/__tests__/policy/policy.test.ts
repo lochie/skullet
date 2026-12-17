@@ -246,7 +246,7 @@ describe.concurrent.each(["chromium", "webkit"] as const)("%s", (name) => {
       expect(violations).toHaveLength(react ? 1 : 0);
       for (const each of violations) expect(each).toMatch(/^style-src-attr/);
       expect(result.early).toBeUndefined();
-      expect(requests.join()).not.toContain("zz");
+      expect(requests.join()).not.toMatch(/%E2%81%A[BD]/i);
       expect(errors.filter((error) => !/style|404|png/i.test(error))).toEqual(
         [],
       );
