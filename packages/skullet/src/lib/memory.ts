@@ -6,9 +6,9 @@ import { changesSkeleton } from "./measure";
 import {
   abandonShape,
   forgetShape,
+  keepShape,
   rememberShape,
   shapeEra,
-  storeShapes,
   trackShape,
 } from "./shapes";
 import { autoKey } from "./snapshot";
@@ -115,7 +115,7 @@ export class Memory {
     return `${this.element.offsetWidth} ${this.element.offsetHeight}`;
   }
 
-  save() {
+  save(remember = rememberShape) {
     clearTimeout(this.timer);
     if (
       this.options.remember !== false &&
@@ -125,7 +125,7 @@ export class Memory {
       this.element.offsetHeight
     ) {
       this.size = this.measure();
-      rememberShape(this.key, this.element);
+      remember(this.key, this.element);
     }
   }
 
@@ -198,8 +198,8 @@ export class Memory {
   }
 
   destroy() {
-    this.save();
-    storeShapes(this.element);
+    this.save(keepShape);
+    abandonShape(this.element);
     this.stop();
   }
 }

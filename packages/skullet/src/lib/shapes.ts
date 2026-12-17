@@ -125,7 +125,7 @@ function schedule(delay = IDLE) {
   scheduled = true;
   const run = (deadline?: IdleDeadline) => {
     scheduled = false;
-    storeShapes(undefined, Math.max(SLICE, deadline?.timeRemaining() ?? 0));
+    storeShapes(Math.max(SLICE, deadline?.timeRemaining() ?? 0));
     if (pending.size) schedule(SLICE * 4);
   };
   if (typeof requestIdleCallback === "undefined") setTimeout(run, delay);
@@ -142,8 +142,13 @@ export function rememberShape(key: string, element: HTMLElement) {
   schedule();
 }
 
-/** Stores what's waiting to be: only from `element`, or as much as fits in `budget` ms. */
-export function storeShapes(element?: HTMLElement, budget = Infinity) {
+/** Keeps `element`, on its way out, for this visit only: storing it would hold up what's next. */
+export function keepShape(key: string, element: HTMLElement) {
+  session.set(key, serialize(element));
+}
+
+/** Stores what's waiting to be, or as much as fits in `budget` ms. */
+export function storeShapes(budget = Infinity) {
   follow();
   if (!pending.size) return;
   const since = era;
@@ -151,7 +156,6 @@ export function storeShapes(element?: HTMLElement, budget = Infinity) {
   const made: [name: string, html: string][] = [];
   let earlier: Stored | undefined;
   for (const [key, waiting] of pending) {
-    if (element && waiting !== element) continue;
     pending.delete(key);
     if (!waiting.isConnected || !waiting.offsetHeight) continue;
     const name = hash(key);
@@ -180,7 +184,7 @@ export function storeShapes(element?: HTMLElement, budget = Infinity) {
   write(shapes);
 }
 
-/** Leaves unsaved what `element` is waiting to be stored as, its content having changed hands. */
+/** Leaves unsaved what `element` is waiting to be stored as, it having left or its content changed hands. */
 export function abandonShape(element: HTMLElement) {
   for (const [key, waiting] of pending) {
     if (waiting === element) pending.delete(key);

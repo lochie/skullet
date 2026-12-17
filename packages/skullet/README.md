@@ -297,6 +297,9 @@ still see:
 - A rough width for each text and whether it's one long word, with a count of
   the line breaks typed in it, rough above three.
 
+Shapes are stored when the page is idle, usually within a second or two. Content
+that leaves sooner isn't remembered for the next visit.
+
 Text that wrapped can come back a line out at another width, and the reveal
 eases to the difference. A shape isn't stored if it holds more than about
 1,000 words, or if it depends on a stylesheet skullet can't read: one from

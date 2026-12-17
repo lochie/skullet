@@ -240,7 +240,8 @@ export function verifyRecall(
   let reveal = new t.Reveal(stage, { id });
   const content = sizeOf(reveal.show(fragment(testCase.html)));
   if (persisted) {
-    // Gone before the visit is forgotten, or what's still shown is saved to memory again
+    // Stores it while it's shown; again once it's gone, as leaving saves it to memory
+    t.forgetShapes({ persisted: false });
     reveal.destroy();
     stage.replaceChildren();
     t.forgetShapes({ persisted: false });

@@ -260,6 +260,7 @@ describe("Skeleton", () => {
 
     render(ui(ADA));
     const shown = reveal().offsetHeight;
+    forgetShapes({ persisted: false }); // Stored, as it would be once idle
     unmount();
     forgetShapes({ persisted: false }); // a fresh visit: only storage is left
 

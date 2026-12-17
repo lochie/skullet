@@ -477,8 +477,10 @@ Avatar.Skeleton = () => <SkeletonBox width={40} height={40} radius="50%" />;`}
         and a count of its typed line breaks (rough above three), drawn back as
         generic words. The structure, inline sizes, and the classes and
         attributes your CSS selects by are kept as written, so a status in a
-        class name can be read there. Pass an <code>id</code> to key it, or
-        Skullet keys it by the page and the markup.
+        class name can be read there. It’s stored once the page is idle, so
+        content that leaves before then isn’t kept for the next visit. Pass an{" "}
+        <code>id</code> to key it, or Skullet keys it by the page and the
+        markup.
       </p>
       <CodeBlock
         code={`<Skeleton id="inbox" data={messages}>

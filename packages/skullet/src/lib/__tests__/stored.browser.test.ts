@@ -3,7 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Ghost } from "../ghost";
 import { Memory } from "../memory";
 import { Reveal } from "../reveal";
-import { forgetShapes, recallStored } from "../shapes";
+import {
+  forgetShapes,
+  recallShape,
+  recallStored,
+  storeShapes,
+} from "../shapes";
 
 const KEY = "skullet:shapes";
 const whole = () => localStorage.getItem(KEY) ?? "";
@@ -40,6 +45,7 @@ const visit = (markup: string, width?: number, id = "shape") => {
   const root = place(width);
   const reveal = new Reveal(root, { id });
   reveal.show(fragment(markup));
+  storeShapes();
   reveal.destroy();
   root.remove();
   forgetShapes({ persisted: false });
@@ -217,6 +223,7 @@ describe("what a stored shape holds", () => {
       "<p>zqshadow</p>";
     const reveal = new Reveal(place(), { id: "shape" });
     reveal.show(content);
+    storeShapes();
     reveal.destroy();
     expect(raw()).not.toBe("");
     expect(raw()).not.toContain("zqshadow");
@@ -251,6 +258,7 @@ describe("what a stored shape holds", () => {
     history.replaceState(null, "", "/projects/zqpath");
     const reveal = new Reveal(place());
     reveal.show(fragment("<p>x</p>"));
+    storeShapes();
     reveal.destroy();
     history.replaceState(null, "", before);
     expect(raw()).not.toContain("zqpath");
@@ -959,6 +967,7 @@ describe("forgetting", () => {
       otherTabForgets();
       return clone.call(this, deep);
     };
+    storeShapes();
     reveal.destroy();
     expect(forgot).toBe(true);
     expect(raw()).not.toContain("<p>");
@@ -981,6 +990,7 @@ describe("forgetting", () => {
     const next = place();
     const other = new Reveal(next, { id: "next" });
     other.show(fragment("<p>Grace</p>"));
+    storeShapes();
     reveal.destroy();
     other.destroy();
     expect(recallStored("shape")).toBeNull();
@@ -990,6 +1000,7 @@ describe("forgetting", () => {
   it("stops what's shown once its key is no longer remembered", () => {
     const { reveal } = show();
     new Reveal(place(), { id: "shape", remember: false }).load();
+    storeShapes();
     reveal.destroy();
     expect(recallStored("shape")).toBeNull();
   });
@@ -1000,6 +1011,7 @@ describe("forgetting", () => {
     expect(localStorage.getItem("skullet:era")).not.toBeNull();
     // Signed out elsewhere before this tab has saved, in a browser new to skullet
     otherTabForgets();
+    storeShapes();
     reveal.destroy();
     expect(localStorage.getItem("skullet:era")).toBe("another");
     expect(raw()).toBe("");
@@ -1019,13 +1031,15 @@ describe("forgetting", () => {
     expect(recallStored("account")).toBeNull();
   });
 
-  it("leaves a tab open since before the first stamp to save what it shows", () => {
+  it("leaves a tab open since before the first stamp to save what it shows", async () => {
     localStorage.clear();
-    const { reveal } = show();
+    const { root, reveal } = show();
     // Another tab shows content, and stamps storage only if it needs to
     const stamp = localStorage.getItem("skullet:era");
     visit("<p>Grace</p>", 400, "other");
     expect(localStorage.getItem("skullet:era")).toBe(stamp);
+    root.querySelector("p")!.textContent = "Ada again";
+    await vi.waitFor(() => expect(recallStored("shape")).not.toBeNull(), 8000);
     reveal.destroy();
     expect(recallStored("shape")).not.toBeNull();
   });
@@ -1100,6 +1114,67 @@ describe("saving what's on screen", () => {
     expect(copies).toBe(2); // One for this visit, one to store
     reveal.destroy();
     expect(written()).toBe(1);
+  });
+});
+
+describe("leaving", () => {
+  const ROWS = Array.from({ length: 20 }, (_, i) => `<p>Person ${i}</p>`);
+
+  it("early stores nothing, then or later, and spares an earlier shape", async () => {
+    visit("<p>Earlier</p>");
+    const before = raw();
+    const root = place();
+    const reveal = new Reveal(root, { id: "shape" });
+    reveal.show(fragment(ROWS.join("")));
+
+    const copies = vi.spyOn(Document.prototype, "importNode");
+    const widths = vi.spyOn(CanvasRenderingContext2D.prototype, "measureText");
+    const writes = vi.spyOn(Storage.prototype, "setItem");
+    reveal.destroy();
+    expect(copies).toHaveBeenCalledTimes(1); // For this visit, and none to store
+    expect(recallShape("shape")).toContain("Person 19");
+    // Still on the page, as a pane fading out is
+    await wait(2500);
+    expect(copies).toHaveBeenCalledTimes(1);
+    expect(widths).not.toHaveBeenCalled();
+    expect(writes).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    expect(raw()).toBe(before);
+  });
+
+  it("spares the save of what replaced it under the same key", async () => {
+    const [old, next] = [place(), place()].map(
+      (root) => new Reveal(root, { id: "shape" }),
+    );
+    old!.show(fragment("<p>Ada</p>"));
+    next!.show(fragment(ROWS.join("")));
+    old!.destroy();
+    await vi.waitFor(() => expect(recallStored("shape")).not.toBeNull(), 8000);
+    expect(recallStored("shape")!.match(/<p>/g)).toHaveLength(20);
+    next!.destroy();
+  });
+
+  it("late finds its shape stored, though the page was never idle", async () => {
+    let busy = true;
+    const spin = () => {
+      const start = performance.now();
+      while (performance.now() - start < 30);
+      if (busy) requestAnimationFrame(spin);
+    };
+    requestAnimationFrame(spin);
+    const root = place();
+    const reveal = new Reveal(root, { id: "shape" });
+    reveal.show(fragment(ROWS.join("")));
+    const ticks = setInterval(() => {
+      root.querySelector("p")!.textContent = `Person at ${performance.now()}`;
+    }, 100);
+    await wait(3000);
+    const left = raw();
+    clearInterval(ticks);
+    busy = false;
+    reveal.destroy();
+    expect(left).toContain("<p>");
+    expect(recallStored("shape")).not.toBeNull();
   });
 });
 
