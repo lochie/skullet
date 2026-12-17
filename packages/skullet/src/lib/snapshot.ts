@@ -144,6 +144,16 @@ export function pin(a: Element, b: HTMLElement) {
   if (rect.width && rect.height) {
     // Its proportions, not its pixels: restored somewhere narrower, it scales down as the real one would
     b.style.maxWidth = "100%";
+    const { minWidth, alignSelf } = getComputedStyle(a);
+    const parent = native(a).parentElement;
+    if (minWidth === "auto" && parent) {
+      // With nothing loaded in it, Safari lets text beside it squeeze it
+      b.style.minWidth = `min(${rect.width}px, 100%)`;
+      const align =
+        alignSelf === "auto" ? getComputedStyle(parent).alignItems : alignSelf;
+      // Its own height kept it from stretching to its row's
+      if (/^(normal|stretch)$/.test(align)) b.style.alignSelf = "flex-start";
+    }
     b.style.height = "auto";
     b.style.aspectRatio = `${rect.width} / ${rect.height}`;
   } else {

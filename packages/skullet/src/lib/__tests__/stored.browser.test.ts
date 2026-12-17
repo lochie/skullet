@@ -10,6 +10,7 @@ import {
   rememberShape,
   storeShapes,
 } from "../shapes";
+import { restore } from "../snapshot";
 import { store } from "../stored";
 
 const KEY = "skullet:shapes";
@@ -534,6 +535,23 @@ describe("a stored shape at another width", () => {
       reveal.destroy();
       forgetShapes();
     }
+  });
+
+  it("keeps a photo beside text at its size, this visit and the next", () => {
+    const text = "Some words that run on past the end of a line or two ";
+    const markup = `<div style="display: flex; gap: 12px"><img width="64" height="64"><p style="margin: 0">${text.repeat(3)}</p></div>`;
+    const box = (root: Element) => {
+      const { width, height } = root
+        .querySelector("img")!
+        .getBoundingClientRect();
+      return [width, height];
+    };
+    rememberShape("shape", real(markup, 374));
+    const now = real("", 374);
+    now.append(restore(recallShape("shape")!));
+    expect(box(now)).toEqual([64, 64]);
+    visit(markup, 374);
+    expect(box(comeBack(374).shape)).toEqual([64, 64]);
   });
 
   it("wraps generic words closely at any other", () => {

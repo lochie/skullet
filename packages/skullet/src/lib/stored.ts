@@ -216,7 +216,7 @@ function loosen(original: Element, copy: HTMLElement): Box | null {
   const { width, height } = own.getBoundingClientRect();
   if (!width) return null;
   const { style } = native(copy);
-  for (const name of ["width", "max-width", "aspect-ratio"]) {
+  for (const name of ["width", "min-width", "max-width", "aspect-ratio"]) {
     style.removeProperty(name);
   }
   style.height = `${height}px`;
