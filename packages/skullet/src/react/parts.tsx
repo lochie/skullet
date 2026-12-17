@@ -14,6 +14,7 @@ import {
   fadeIn,
   fadeOut,
   Ghost,
+  hasStyles,
   INLINE_SCRIPT,
   INLINE_STUB,
   keepChoices,
@@ -23,24 +24,35 @@ import {
   type MemoryOptions,
   type PaneBox,
 } from "../lib";
-import { useBoot, useReveal, useSkullet } from "./config";
+import {
+  REACT_19,
+  rendersStyles,
+  useBoot,
+  useReveal,
+  useSkullet,
+} from "./config";
 
 export const useIsomorphicLayoutEffect =
   typeof window === "undefined" ? React.useEffect : React.useLayoutEffect;
 
-export const useStyles = () =>
+export const useStyles = () => {
+  const { nonce, styles } = useSkullet();
   React.useInsertionEffect(() => {
-    addStyles();
+    // Not in the page yet, as it goes in with the provider
+    if (rendersStyles(styles, nonce)) return;
+    addStyles(nonce);
     return removeStyles;
   }, []);
-
-const REACT_19 = Number(React.version.split(".")[0]) >= 19;
+};
 
 // React 19 hoists a <style> with `href` and `precedence` into <head> once, server-rendered included
 export const Styles = () => {
-  const { nonce } = useSkullet();
-  if (!REACT_19) return null;
-  const hoisted = { href: "skullet", precedence: "medium", nonce };
+  const { nonce, styles } = useSkullet();
+  const [present] = React.useState(
+    () => REACT_19 && typeof document !== "undefined" && hasStyles(),
+  );
+  if (!REACT_19 || nonce || styles === false || present) return null;
+  const hoisted = { href: "skullet", precedence: "medium" };
   return <style {...(hoisted as object)}>{SKULLET_CSS}</style>;
 };
 
@@ -132,6 +144,7 @@ export const Loading = ({
       refetch,
       remember,
       settle: true,
+      nonce,
     });
     return () => ghost.destroy();
   }, [id, exact, refetch, remember]);

@@ -47,6 +47,14 @@ describe("restore", () => {
   });
 });
 
+it("gives every inline style back as it was written", () => {
+  const html = `<p style="width:10px">c</p><p style="width: 10px;">c</p>`;
+  const holder = document.createElement("div");
+  holder.append(restore(serialize(mount(html))));
+  expect(holder.innerHTML).toBe(html);
+  expect(holder.querySelector("p")!.style.width).toBe("10px");
+});
+
 describe("autoKey", () => {
   it("matches markup with and without its data", () => {
     const loaded = mount(`<div class="card"><span>Ada</span><b>1</b></div>`);

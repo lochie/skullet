@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { getContext, onMount } from 'svelte';
   import {
     addStyles,
     ATTR_BAR,
     removeStyles,
+    restyle,
     shimmer,
     skeletonBoxStyle,
     type SkeletonBoxOptions,
@@ -19,8 +20,11 @@
   let element: HTMLSpanElement;
   const bar = $derived(skeletonBoxStyle({ height, width, radius }));
 
+  const config = getContext<{ nonce?: string } | undefined>('skullet');
+
   onMount(() => {
-    addStyles();
+    addStyles(config?.nonce);
+    restyle(element);
     shimmer(element);
     return removeStyles;
   });

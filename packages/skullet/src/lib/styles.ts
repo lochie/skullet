@@ -175,19 +175,40 @@ skullet-reveal[loading]:not(:defined) {
 let styleEl: HTMLStyleElement | null = null;
 let refCount = 0;
 
-let present: boolean | undefined;
+let present = false;
 
-export function addStyles() {
+/** Already on the page — server-rendered, hoisted by React, or imported as styles.css. Asked once for everything mounting together, and again later, as it can go with the markup it came in. */
+export const hasStyles = () => {
+  if (present) return true;
+  present =
+    !styleEl && // Ours goes with its last reference
+    !!getComputedStyle(document.documentElement).getPropertyValue("--skullet");
+  if (present) queueMicrotask(() => (present = false));
+  return present;
+};
+
+/** Told as a rendered stylesheet leaves the page with what rendered it; whatever is still drawn gets one of its own. */
+export function stylesLeft(nonce?: string) {
+  present = false;
+  // Still there for now, and may have been seen again since
+  queueMicrotask(() => {
+    present = false;
+    if (!refCount) return;
+    refCount--;
+    addStyles(nonce);
+  });
+}
+
+/** In the page while anything holds a reference. One blocked for want of a nonce is replaced by the first caller to bring it. */
+export function addStyles(nonce?: string) {
   refCount++;
-  if (styleEl) return;
+  if (styleEl && (styleEl.sheet || !nonce)) return;
 
-  // Already on the page — server-rendered, hoisted by React, or imported as styles.css
-  present ??= !!getComputedStyle(document.documentElement).getPropertyValue(
-    "--skullet",
-  );
-  if (present) return;
+  if (hasStyles()) return;
 
+  styleEl?.remove();
   styleEl = document.createElement("style");
+  if (nonce) styleEl.nonce = nonce;
   styleEl.dataset.skullet = "true";
   styleEl.textContent = SKULLET_CSS;
   document.head.appendChild(styleEl);

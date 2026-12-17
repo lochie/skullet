@@ -260,4 +260,6 @@ it("draws the rest of a server-rendered page when one can't be read, and hides n
   await Promise.resolve();
   await Promise.resolve();
   expect(document.adoptedStyleSheets).toHaveLength(sheets);
+  // Or it's read again, and fails, after the test is over
+  delete (chips[0] as Partial<Element>).getBoundingClientRect;
 });

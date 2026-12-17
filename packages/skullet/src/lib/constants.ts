@@ -10,6 +10,7 @@ export const ATTR_BAR = "skullet-bar";
 export const ATTR_INACTIVE = "skullet-inactive";
 export const ATTR_EXITING = "skullet-exiting"; // On a pane fading out — its skeleton holds still
 export const ATTR_COVERED = "skullet-covered"; // Drawn as one block by a bone, so its own paint is hidden
+export const ATTR_STYLE = "skullet-style"; // An inline style in saved markup, applied by script: a policy can block the attribute itself
 export const ATTR_OWN = "skullet-own"; // A subtree that draws its own skeleton — measuring stops at it
 export const ATTR_IGNORE = "skullet-ignore";
 export const ATTR_BLOCK = "skullet-block";

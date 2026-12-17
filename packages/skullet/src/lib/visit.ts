@@ -1,7 +1,7 @@
 import { ATTR_BLOCK, ATTR_IGNORE, ATTR_OWN } from "./constants";
 import { native } from "./native";
 import { GEOMETRY, SVG } from "./silhouette";
-import { cloneSized, isButton, sanitize } from "./snapshot";
+import { cloneSized, isButton, packStyles, sanitize } from "./snapshot";
 import { declarationsIn, FLAGS, matching, NUMBERS, PLAIN } from "./stored";
 import { type Vocabulary, vocabularyOf } from "./vocabulary";
 
@@ -78,6 +78,8 @@ function styleOf({ cssText }: CSSStyleDeclaration, words: Vocabulary) {
     .replace(FILE, "linear-gradient(#0000, #0000)"); // Still painted, so still a bone
 }
 
+const squash = (css: string) => css.replace(/[\s;]+/g, "");
+
 function tidy(node: HTMLElement, words: Vocabulary) {
   const copy = native(node);
   if (!copy.hasAttributes()) return;
@@ -87,13 +89,16 @@ function tidy(node: HTMLElement, words: Vocabulary) {
       KEPT.has(name) ||
       NUMBERS.test(name) ||
       (drawn && DRAWN.has(name)) ||
+      (name === "nonce" && copy.localName === "style") || // Or a policy blocks it when it's drawn
       (name === "value" && isButton(node)) // Only the letter `sanitize` left
     ) {
       continue;
     }
     const tests = words.testsFor(name);
-    if (name === "style") {
-      copy.setAttribute(name, styleOf(copy.style, words));
+    if (name === "style" && copy.style) {
+      const css = styleOf(copy.style, words);
+      // As written where nothing was taken out, as CSS can select by it
+      if (squash(css) !== squash(value)) copy.style.cssText = css;
     } else if (FLAGS.has(name) || tests.length) {
       const hits = tests.filter((test) => copy.matches(test));
       copy.setAttribute(name, matching(node, name, "", tests, hits));
@@ -127,5 +132,6 @@ export function serialize(root: HTMLElement): string {
     }
   }
   for (const node of unseen) node.remove();
+  packStyles(clone);
   return clone.innerHTML;
 }

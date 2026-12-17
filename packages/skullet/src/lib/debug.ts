@@ -101,7 +101,15 @@ function start() {
     host.style.cssText =
       "position:absolute;top:0;left:0;width:100%;overflow-x:clip;pointer-events:none;z-index:2147483647";
     const shadow = host.attachShadow({ mode: "open" });
-    shadow.innerHTML = `<style>${PANEL_CSS}</style><div class="boxes"></div>`;
+    // Adopted, as a policy can block a <style>; jsdom has neither this nor anything to look at
+    if (shadow.adoptedStyleSheets) {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(PANEL_CSS);
+      shadow.adoptedStyleSheets = [sheet];
+    }
+    const boxes = document.createElement("div");
+    boxes.className = "boxes";
+    shadow.append(boxes);
     document.body.append(host);
   }
   // The panel, and its x-ray toggle, are for the whole page only
@@ -109,13 +117,15 @@ function start() {
   if (enabled && !shadow.querySelector(".panel")) {
     const panel = document.createElement("div");
     panel.className = "panel";
-    panel.innerHTML = `skullet debug <label><input type="checkbox" class="xray"> x-ray</label>`;
-    panel.querySelector(".xray")!.addEventListener("change", (event) => {
-      document.documentElement.toggleAttribute(
-        ATTR_XRAY,
-        (event.target as HTMLInputElement).checked,
-      );
+    const toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    toggle.className = "xray";
+    toggle.addEventListener("change", () => {
+      document.documentElement.toggleAttribute(ATTR_XRAY, toggle.checked);
     });
+    const label = document.createElement("label");
+    label.append(toggle, " x-ray");
+    panel.append("skullet debug ", label);
     shadow.append(panel);
   }
   if (!frame) frame = requestAnimationFrame(draw);
@@ -160,7 +170,8 @@ function draw() {
     let box = boxes.children[index] as HTMLElement | undefined;
     if (!box) {
       box = boxes.appendChild(document.createElement("div"));
-      box.innerHTML = `<span class="label"></span>`;
+      const label = box.appendChild(document.createElement("span"));
+      label.className = "label";
     }
     const rect = reveal.getBoundingClientRect();
     const { kind, text } = describe(entry);

@@ -59,8 +59,10 @@ export const SkulletProvider = defineComponent({
     remember: { type: Boolean, default: undefined },
   },
   setup(props, { slots }) {
-    // The props object itself, so components inside read every change
-    provide(key, props);
+    const outer = useSkullet();
+    const nonceOf = () => props.nonce ?? outer.nonce;
+    // Over the props object itself, so components inside read every change
+    provide(key, Object.create(props, { nonce: { get: nonceOf } }));
     provide(bootKey, { sent: false });
 
     watch(
@@ -75,7 +77,7 @@ export const SkulletProvider = defineComponent({
     return () => {
       const css = skulletCSS(props);
       return [
-        css ? h("style", { nonce: props.nonce }, css) : null,
+        css ? h("style", { nonce: nonceOf() }, css) : null,
         slots.default?.(),
       ];
     };

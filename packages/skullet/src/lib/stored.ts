@@ -6,10 +6,15 @@ import {
   cloneSized,
   isButton,
   MEDIA,
+  packStyles,
   pin,
   REMOVED,
+  restore,
   sanitize,
+  unpackStyles,
+  unstyle,
 } from "./snapshot";
+import { canParse } from "./trusted";
 import { standIn, type Vocabulary, vocabularyOf } from "./vocabulary";
 
 const SPREAD = 0.1; // How far a stored width strays from the real one, either way
@@ -151,13 +156,14 @@ function scrub(original: Element, node: HTMLElement, words: Vocabulary) {
       copy.setAttribute(name, kept);
     else copy.removeAttribute(name);
   }
-  if (style) copy.setAttribute("style", style);
+  if (style) copy.style.cssText = style;
 }
 
 function standInFor(original: Element, copy: HTMLElement) {
   const stand = copy.ownerDocument.createElement("span");
   for (const { name, value } of copy.attributes)
-    stand.setAttribute(name, value);
+    if (name !== "style") stand.setAttribute(name, value);
+  stand.style.cssText = copy.style.cssText;
   const { display } = getComputedStyle(original);
   stand.style.display = display;
   if (original.shadowRoot) {
@@ -431,7 +437,7 @@ export function store(
   const least = element.querySelectorAll(
     `*:not(br, hr, wbr, ${REMOVED}, :is(${[...MEDIA]}) *)`,
   ).length;
-  if (least * 7 > MAX_LENGTH) return null;
+  if (least * 7 > MAX_LENGTH || !canParse()) return null;
 
   const clone = cloneSized(element);
   const pairs: [original: Node, copy: Node][] = [];
@@ -462,6 +468,7 @@ export function store(
       copy = standInFor(a as Element, copy);
       (b as Element).replaceWith(copy);
     }
+    if (localName === "style") copy = unstyle(copy); // Its rules are only widths by now
     scrubbed.add(copy);
     const box = hugsText(a as Element) && loosen(a as Element, copy);
     if (box) boxes.push(box);
@@ -536,11 +543,13 @@ export function store(
   }
 
   const marked = () => {
+    unpackStyles(clone);
     for (const { copy, em } of boxes) native(copy).style.width = `${em}em`;
     for (const run of texts) {
       const { data } = run.copy;
       run.copy.data = `${/^\s/.test(data) ? " " : ""}${write(run)}${/\s$/.test(data) ? " " : ""}`;
     }
+    packStyles(clone);
     return clone.innerHTML;
   };
 
@@ -569,7 +578,7 @@ export function store(
   if (html.length > MAX_LENGTH) return null;
   const trial = element.cloneNode(false) as HTMLElement;
   trial.inert = true;
-  trial.innerHTML = html;
+  trial.append(restore(html));
   const aside = document.createElement("div");
   element.after(aside);
   setApart(trial, aside, "trial");

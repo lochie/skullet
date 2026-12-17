@@ -18,7 +18,13 @@ export {
   FADE_DURATION,
   IMAGE_TIMEOUT,
 } from "./constants";
-export { addStyles, SKULLET_CSS, removeStyles } from "./styles";
+export {
+  addStyles,
+  hasStyles,
+  SKULLET_CSS,
+  stylesLeft,
+  removeStyles,
+} from "./styles";
 export {
   INLINE_SCRIPT,
   INLINE_STUB,
@@ -47,12 +53,14 @@ export { rectsOf, drawSkeleton, lightsOf, motionOf, shimmer } from "./shimmer";
 export { keepChoices } from "./fields";
 export { Ghost, redraw } from "./ghost";
 export type { GhostOptions } from "./ghost";
+export { copyOf } from "./snapshot";
 export { Memory } from "./memory";
 export type { MemoryOptions } from "./memory";
 export { forgetShapes, recallStored, shapeEra } from "./shapes";
 export {
   createSkeletonBox,
   DEFAULT_SKELETON_BOX_OPTIONS,
+  restyle,
   skeletonBoxStyle,
 } from "./skeleton";
 export type { SkeletonBoxOptions } from "./skeleton";

@@ -104,6 +104,7 @@ describe("a shape kept for this visit", () => {
     `<select><option value="zqsecret">zqsecret</option></select>`,
     `<p style="background: url('zqsecret.png')">x</p>`,
     `<p style="--said: 'zqsecret'">x</p>`,
+    `<p style="width:9px;said:zqsecret">x</p>`,
     `<svg aria-label="zqsecret"><title>zqsecret</title><text>zqsecret</text></svg>`,
     `<iframe title="zqsecret" srcdoc="zqsecret"></iframe>`,
   ])("holds no content of %s", (markup) => {

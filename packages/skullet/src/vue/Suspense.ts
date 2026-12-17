@@ -12,6 +12,7 @@ import {
   ATTR_PANE,
   ATTR_REVEAL,
   boxOf,
+  copyOf,
   fadeIn,
   fadeOut,
   keepChoices,
@@ -53,7 +54,7 @@ const Fallback = defineComponent({
 
       // Measured now, alone in flow; the copy fades out once the content has decided how it arrives
       const box = boxOf(pane);
-      const copy = pane.cloneNode(true) as HTMLElement;
+      const copy = copyOf(pane);
       props.state.exit = () => {
         Object.assign(copy.style, {
           position: "absolute",

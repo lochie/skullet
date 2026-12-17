@@ -5,6 +5,7 @@ import {
   ATTR_PANE,
   ATTR_REVEAL,
   boxOf,
+  copyOf,
   fadeIn,
   fadeOut,
   keepChoices,
@@ -46,7 +47,7 @@ const Fallback = ({
 
       // A copy stays to fade out over the content, placed only once React has really removed the fallback: StrictMode rehearses this
       const box = boxOf(pane);
-      const copy = pane.cloneNode(true) as HTMLElement;
+      const copy = copyOf(pane);
       queueMicrotask(() => {
         if (pane.isConnected) return;
         Object.assign(copy.style, {

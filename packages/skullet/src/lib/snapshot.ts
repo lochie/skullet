@@ -1,5 +1,6 @@
-import { ATTR_APART, ATTR_COVERED, MEDIA_TAGS } from "./constants";
+import { ATTR_APART, ATTR_COVERED, ATTR_STYLE, MEDIA_TAGS } from "./constants";
 import { native } from "./native";
+import { parseInert } from "./trusted";
 
 export const MEDIA = new Set(MEDIA_TAGS);
 export const REMOVED = `script, noscript, template, base, meta, link, [${ATTR_APART}]`;
@@ -65,13 +66,70 @@ export function sanitize(root: ParentNode) {
   return stands;
 }
 
+/** Swaps a `<style>` for an element as unseen that no policy has a say in. */
+export function unstyle(style: Element) {
+  const stand = style.ownerDocument.createElement("datalist");
+  stand.append(...style.childNodes);
+  style.replaceWith(stand);
+  return stand;
+}
+
+/** A clone of `root`, in `document`, with no style in it that the page's policy had blocked: WebKit applies those to a clone. */
+export function copyOf<T extends HTMLElement>(root: T, into = document): T {
+  // Asked before cloning, after which a browser lists a blocked style as if it were applied
+  const blocked = Array.from(
+    root.querySelectorAll<HTMLElement>("[style]"),
+    (node) => {
+      const element = native(node);
+      // `style` only where it's empty: reading it keeps it so, but WebKit then takes over a second to clone a long one
+      return !element.attributeStyleMap?.size && element.style?.length === 0;
+    },
+  );
+  const copy = into.importNode(root, true);
+  copy.querySelectorAll("[style]").forEach((element, i) => {
+    if (blocked[i]) native(element).removeAttribute("style");
+  });
+  const sheets = copy.querySelectorAll("style");
+  root.querySelectorAll("style").forEach(({ sheet, nonce }, i) => {
+    if (!sheet)
+      unstyle(sheets[i]!); // Blocked once already
+    else if (nonce) sheets[i]!.setAttribute("nonce", nonce);
+  });
+  return copy;
+}
+
+/** Moves inline styles to an attribute no policy blocks. One not spelled as the browser would was parsed from HTML, so the page allows those. */
+export function packStyles(root: ParentNode) {
+  for (const node of root.querySelectorAll<HTMLElement>("[style]")) {
+    const element = native(node);
+    const css = element.getAttribute("style")!;
+    if (css !== element.style?.cssText) continue;
+    element.removeAttribute("style");
+    element.setAttribute(ATTR_STYLE, css);
+  }
+}
+
+export function unpackStyles(root: ParentNode) {
+  for (const node of root.querySelectorAll<HTMLElement>(`[${ATTR_STYLE}]`)) {
+    const element = native(node);
+    // None on an element of some other namespace
+    if (element.style)
+      element.style.cssText = element.getAttribute(ATTR_STYLE)!;
+    element.removeAttribute(ATTR_STYLE);
+  }
+}
+
 // Chromium never frees an <img> cloned into the live document and then stripped of its src
 let inert: Document | undefined;
 
 /** A copy of `root` with its media at their sizes. */
 export function cloneSized(root: HTMLElement) {
   inert ??= document.implementation.createHTMLDocument("");
-  const clone = inert.importNode(root, true);
+  const clone = copyOf(root, inert);
+  // The page's own markup can't use it to get a blocked style applied
+  for (const planted of clone.querySelectorAll(`[${ATTR_STYLE}]`)) {
+    native(planted).removeAttribute(ATTR_STYLE);
+  }
   const media = `${[...MEDIA, ...REPLACED]}`;
   const copies = clone.querySelectorAll<HTMLElement>(media);
   root.querySelectorAll(media).forEach((node, i) => pin(node, copies[i]!));
@@ -93,29 +151,46 @@ export function pin(a: Element, b: HTMLElement) {
   }
 }
 
+/** `node`, or an unregistered element in its place where the page has registered one that would run. */
+function plain(node: Element) {
+  const { localName, attributes, childNodes } = native(node);
+  const registered = customElements.get(localName);
+  if (!registered && !native(node).hasAttribute("is")) return node;
+  const stand = document.createElement(registered ? "span" : localName);
+  for (const { name, value } of attributes) {
+    if (name !== "is") stand.setAttribute(name, value);
+  }
+  stand.append(...childNodes);
+  native(node).replaceWith(stand);
+  return stand;
+}
+
 /** Markup to draw from. `stored` is from an earlier visit, so anything could have written it: nothing in it may load. */
 export function restore(html: string, stored = false): DocumentFragment {
-  const template = document.createElement("template");
-  template.innerHTML = html;
-  const { content } = template;
+  const content = parseInert(html);
   sanitize(content);
-  if (!stored) return content;
+  if (!stored) {
+    unpackStyles(content);
+    return content;
+  }
   for (const drawn of content.querySelectorAll("svg, style")) {
     drawn.replaceChildren();
   }
-  for (const node of content.querySelectorAll("*")) {
+  for (const found of content.querySelectorAll("*")) {
+    const node = plain(found);
     const element = native(node);
     for (const attribute of [...element.attributes]) {
       const { name, value } = attribute;
       if (
         /(url|src|image|image-set)\(/i.test(value) ||
-        (name === "style" && value.includes("\\")) ||
+        value.includes("\\") || // CSS unescapes it, into a `url()` too
         (value && /^(background|(.*:)?href)$/i.test(name))
       ) {
         element.removeAttributeNode(attribute);
       }
     }
   }
+  unpackStyles(content);
   return content;
 }
 

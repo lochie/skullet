@@ -22,7 +22,18 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["src/**/*.test.{ts,tsx}"],
-          exclude: ["src/**/*.browser.test.{ts,tsx}"],
+          exclude: [
+            "src/**/*.browser.test.{ts,tsx}",
+            "src/__tests__/policy/**",
+          ],
+        },
+      },
+      // Pages served under a real Content Security Policy, driven from outside it
+      {
+        extends: true,
+        test: {
+          name: "policy",
+          include: ["src/__tests__/policy/**/*.test.ts"],
         },
       },
       {

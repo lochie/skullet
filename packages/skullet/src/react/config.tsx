@@ -3,7 +3,9 @@
 import React from "react";
 import {
   setDebug,
+  SKULLET_CSS,
   skulletCSS,
+  stylesLeft,
   type SkulletMode,
   type SkulletText,
   type SkulletTheme,
@@ -13,6 +15,8 @@ import {
 export type SkulletConfig = {
   /** Set on the inline script and stylesheets skullet renders, for a Content Security Policy. */
   nonce?: string;
+  /** Set to `false` where the page loads `skullet/styles.css` itself and its policy lets no other stylesheet in. React 19 only, as no other version renders one. */
+  styles?: boolean;
   /** Colours for light and dark; `mode` picks between them. */
   theme?: SkulletTheme;
   mode?: SkulletMode;
@@ -25,6 +29,18 @@ export type SkulletConfig = {
   /** Set to `false` to store no shapes and draw from none, for everything inside. */
   remember?: boolean;
 };
+
+export const REACT_19 = Number(React.version.split(".")[0]) >= 19;
+
+// Rendered where the provider is, after the page's CSS: no weight, so a class given to a reveal or a box still wins
+const INLINE_CSS = SKULLET_CSS.replace(
+  /^\[skullet-(reveal|bar)\](?= \{)/gm,
+  ":where($&)",
+);
+
+/** Whether the provider puts the stylesheet in the page: React's server drops the nonce from one it hoists, unless the app's own render call passes it. */
+export const rendersStyles = (styles?: boolean, nonce?: string) =>
+  REACT_19 && !!nonce && styles !== false;
 
 const Config = React.createContext<SkulletConfig>({});
 
@@ -44,12 +60,24 @@ export const useRemember = (own?: boolean) => {
 /** The reveal a component inside should use. */
 export const useReveal = () => useSkullet().reveal;
 
+function InlineStyles({ nonce }: { nonce?: string }) {
+  React.useInsertionEffect(() => () => stylesLeft(nonce), [nonce]);
+  return (
+    <style nonce={nonce} suppressHydrationWarning>
+      {INLINE_CSS}
+    </style>
+  );
+}
+
 /** Settings for every skullet component inside — per request on the server, as a nonce must be. */
 export function SkulletProvider({
   children,
   ...config
 }: SkulletConfig & { children: React.ReactNode }) {
-  const { debug, theme, mode, text, nonce } = config;
+  const { debug, theme, mode, text } = config;
+  const outer = useSkullet();
+  const nonce = config.nonce ?? outer.nonce;
+  const styles = config.styles ?? outer.styles;
   const css = skulletCSS({ theme, mode, text });
   const [boot] = React.useState<BootRecord>(() => ({ sent: false }));
 
@@ -58,9 +86,16 @@ export function SkulletProvider({
   }, [debug]);
 
   return (
-    <Config.Provider value={config}>
+    <Config.Provider value={{ ...config, nonce, styles }}>
       <Boot.Provider value={boot}>
-        {css && <style nonce={nonce}>{css}</style>}
+        {rendersStyles(styles, nonce) && nonce !== outer.nonce && (
+          <InlineStyles nonce={nonce} />
+        )}
+        {css && (
+          <style nonce={nonce} suppressHydrationWarning>
+            {css}
+          </style>
+        )}
         {children}
       </Boot.Provider>
     </Config.Provider>

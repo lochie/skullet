@@ -17,6 +17,8 @@ export type RevealOptions = {
   onReveal?: () => void;
   /** Set to `false` to neither store this shape nor draw from a stored one. */
   remember?: boolean;
+  /** Set on the stylesheet skullet adds, for a Content Security Policy. */
+  nonce?: string;
 };
 
 /** Shows a skeleton of content while it loads, then crossfades to the content itself. */
@@ -30,7 +32,7 @@ export class Reveal {
     private element: HTMLElement,
     private options: RevealOptions = {},
   ) {
-    addStyles();
+    addStyles(options.nonce);
     element.setAttribute(ATTR_REVEAL, "");
   }
 
@@ -52,8 +54,8 @@ export class Reveal {
       pane.prepend(status);
     }
     this.element.setAttribute("aria-busy", "true");
-    const { id, remember } = this.options;
-    this.ghost = new Ghost(loading, { id, remember, settle: true });
+    const { id, remember, nonce } = this.options;
+    this.ghost = new Ghost(loading, { id, remember, nonce, settle: true });
     return pane;
   }
 

@@ -1,3 +1,4 @@
+import { warnOnce } from "./dev";
 import type { TextBottom, TextTop } from "./measure";
 
 export type SkulletColors = {
@@ -44,6 +45,22 @@ export const DEFAULT_THEME = {
   text: { top: "ascender", bottom: "descender" },
 } as const satisfies SkulletTheme;
 
+const BREAKS_OUT = /[{};<\\]|\/\*|url\(/i; // A bad url() swallows what follows, quotes and all
+const PAIRED = /"[^"\n\r\f]*"|'[^'\n\r\f]*'|["'()[\]]/g;
+
+/** Whether `value` ends where its declaration does, wherever it came from. */
+function isContained(value: string) {
+  if (BREAKS_OUT.test(value)) return false;
+  const closing: string[] = [];
+  for (const token of value.match(PAIRED) ?? []) {
+    if (token.length > 1) continue;
+    if (token === "(") closing.push(")");
+    else if (token === "[") closing.push("]");
+    else if (closing.pop() !== token) return false;
+  }
+  return !closing.length;
+}
+
 /** A theme's custom properties for one set of colours, for a style attribute. */
 export function themeVariables(
   theme: SkulletTheme = {},
@@ -51,16 +68,30 @@ export function themeVariables(
 ): Record<string, string> {
   const variables: Record<string, string> = {};
   const colors = mode && (theme[mode] ?? DEFAULT_COLORS[mode]);
+  const set = (name: string, given?: string, fallback?: string) => {
+    let value = given ? String(given) : fallback;
+    if (value && !isContained(value)) {
+      warnOnce(
+        `theme:${name}`,
+        `The theme's value for \`${name}\` was left out, as it could reach past its own declaration: ${value}`,
+      );
+      value = fallback;
+    }
+    if (value) variables[name] = value;
+  };
   if (colors) {
-    variables["--skullet-base"] = colors.base;
-    variables["--skullet-highlight"] = colors.highlight;
+    set("--skullet-base", colors.base, DEFAULT_COLORS[mode].base);
+    set(
+      "--skullet-highlight",
+      colors.highlight,
+      DEFAULT_COLORS[mode].highlight,
+    );
   }
-  if (theme.radius) variables["--skullet-radius"] = theme.radius;
-  if (theme.animation) variables["--skullet-animation"] = theme.animation;
-  if (theme.speed) variables["--skullet-speed"] = theme.speed;
-  if (theme.text?.top) variables["--skullet-text-top"] = theme.text.top;
-  if (theme.text?.bottom)
-    variables["--skullet-text-bottom"] = theme.text.bottom;
+  set("--skullet-radius", theme.radius);
+  set("--skullet-animation", theme.animation);
+  set("--skullet-speed", theme.speed);
+  set("--skullet-text-top", theme.text?.top);
+  set("--skullet-text-bottom", theme.text?.bottom);
   return variables;
 }
 
@@ -119,9 +150,11 @@ export function applyTheme(
   mode?: SkulletMode,
   { nonce }: { nonce?: string } = {},
 ) {
-  themeEl ??= document.head.appendChild(document.createElement("style"));
+  themeEl ??= document.createElement("style");
   if (nonce) themeEl.nonce = nonce;
   themeEl.textContent = skulletCSS({ theme, mode });
+  // Last, as one put in the page before its nonce is blocked
+  if (!themeEl.isConnected || !themeEl.sheet) document.head.append(themeEl);
 }
 
 /** The same CSS as a whole element, for templates that can only render HTML strings. */
@@ -129,7 +162,7 @@ export const themeStyleTag = (
   config: { theme?: SkulletTheme; mode?: SkulletMode; text?: SkulletText },
   nonce?: string,
 ) => {
-  const css = skulletCSS(config);
+  const css = skulletCSS(config).replaceAll("</", "<\\/");
   return css
     ? `<style${nonce ? ` nonce="${nonce.replace(/"/g, "&quot;")}"` : ""}>${css}</style>`
     : "";

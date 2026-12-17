@@ -1307,6 +1307,51 @@ describe("the store", () => {
     expect(shape.querySelector("td")).not.toBeNull();
     expect(shape.innerHTML).not.toContain("planted");
   });
+
+  const plant = (markup: string) => {
+    visit("<p>a</p>");
+    const store = JSON.parse(whole());
+    store.shapes[Object.keys(store.shapes)[0]!] = markup;
+    localStorage.setItem(KEY, JSON.stringify(store));
+    return comeBack().shape;
+  };
+
+  it("draws nothing that loads through an escape in a planted shape", () => {
+    const url = String.raw`u\72l(https://planted.example/#a)`;
+    const shape = plant(
+      ["mask", "filter", "fill", "clip-path", "cursor", "marker-end"]
+        .map((name) => `<svg width="9" height="9" ${name}="${url}"></svg>`)
+        .join("") + `<p skullet-style="background: ${url}">1</p>`,
+    );
+    expect(shape.querySelectorAll("svg")).toHaveLength(6);
+    expect(shape.innerHTML).not.toContain("planted");
+  });
+
+  it("creates none of the page's custom elements from a planted shape", () => {
+    const ran = vi.fn();
+    customElements.define(
+      "x-planted",
+      class extends HTMLElement {
+        connectedCallback() {
+          ran(this.getAttribute("html"));
+        }
+      },
+    );
+    class Planted extends HTMLButtonElement {
+      connectedCallback() {
+        ran(this.getAttribute("html"));
+      }
+    }
+    customElements.define("x-planted-button", Planted, { extends: "button" });
+    const shape = plant(
+      `<x-planted class="box" html="a"><x-planted html="b">2</x-planted></x-planted><button is="x-planted-button" html="c">3</button><x-unknown>4</x-unknown>`,
+    );
+    expect(ran).not.toHaveBeenCalled();
+    expect(shape.querySelector("span.box > span")).not.toBeNull();
+    expect(shape.querySelector("button")).not.toBeNull();
+    expect(shape.querySelector("x-unknown")).not.toBeNull();
+    expect(shape.querySelector("[is], x-planted")).toBeNull();
+  });
 });
 
 describe("embedded pages", () => {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { setContext, type Snippet } from 'svelte';
+  import { createRawSnippet, getContext, setContext, type Snippet } from 'svelte';
   import {
     setDebug,
     themeStyleTag,
@@ -27,12 +27,18 @@
 
   let props: Props = $props();
 
+  const outer = getContext<{ nonce?: string } | undefined>('skullet');
+  const nonce = $derived(props.nonce ?? outer?.nonce);
+  const tag = $derived(themeStyleTag(props, nonce));
+  // Not {@html}, which Trusted Types refuses: Svelte parses a snippet's HTML under its own policy
+  const raw = createRawSnippet((html: () => string) => ({ render: html }));
+
   // Getters, so components inside read every change; `boot` counts, per server render, whether the full inline script has gone out
   const boot = { sent: false };
   setContext('skullet', {
     boot,
     get nonce() {
-      return props.nonce;
+      return nonce;
     },
     get reveal() {
       return props.reveal;
@@ -47,5 +53,7 @@
   });
 </script>
 
-{@html themeStyleTag(props, props.nonce)}
+{#key tag}
+  {#if tag}{@render raw(tag)}{/if}
+{/key}
 {@render props.children?.()}

@@ -18,7 +18,7 @@ import {
   type SkeletonRect,
 } from "..";
 
-beforeAll(addStyles);
+beforeAll(() => addStyles());
 afterAll(removeStyles);
 afterEach(() => document.body.replaceChildren());
 

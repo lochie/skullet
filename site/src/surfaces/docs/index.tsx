@@ -140,6 +140,11 @@ const API: [title: string, rows: Row[]][] = [
         "How much of each line of text is drawn; overrides the theme’s.",
       ],
       ["nonce", "string", "For a Content Security Policy."],
+      [
+        "styles",
+        "boolean",
+        "React 19: false where the page loads skullet/styles.css itself.",
+      ],
       ["debug", "boolean", "Outlines every reveal and whether it moved."],
     ],
   ],
@@ -170,6 +175,7 @@ const API: [title: string, rows: Row[]][] = [
         "Shows a skeleton of the content, or of the shape last shown.",
       ],
       ["show(content)", "Node | string", "Reveals the content."],
+      ["nonce", "string", "For a Content Security Policy."],
       ["destroy()", "", "Stops measuring and remembering."],
     ],
   ],
@@ -181,6 +187,7 @@ const API: [title: string, rows: Row[]][] = [
       ["loading", "attribute", "Starts with its children as a skeleton."],
       ["reveal", "attribute", "How content replaces its skeleton."],
       ["label", "attribute", "Read to screen readers while loading."],
+      ["nonce", "attribute", "For a Content Security Policy."],
       ["load(content?)", "Node | string", "Shows a skeleton."],
       ["show(content)", "Node | string", "Reveals the content."],
       ["reveal", "event", "Content has come in over a skeleton."],
@@ -191,12 +198,16 @@ const API: [title: string, rows: Row[]][] = [
     [
       ["forgetShapes()", "", "Clears every remembered shape, as on sign-out."],
       [
-        "createSkeletonBox(options)",
+        "createSkeletonBox(options, { nonce })",
         "HTMLSpanElement",
         "A SkeletonBox for vanilla JavaScript.",
       ],
       ["setDebug(on)", "", "Turns the debug overlay on for the whole page."],
-      ["applyTheme(theme, mode)", "", "Sets a theme for the whole page."],
+      [
+        "applyTheme(theme, mode, { nonce })",
+        "",
+        "Sets a theme for the whole page.",
+      ],
       [
         "themeVariables(theme, mode)",
         "Record<string, string>",
@@ -253,10 +264,23 @@ const TROUBLES: [string, React.ReactNode][] = [
     </>,
   ],
   [
-    "A Content Security Policy blocks the script",
+    "A Content Security Policy blocks something",
     <>
-      Pass your <code>nonce</code> to <code>SkulletProvider</code>; it goes on
-      the inline script and stylesheets.
+      Pass your <code>nonce</code> to <code>SkulletProvider</code>,{" "}
+      <code>Reveal</code> or <code>&lt;skullet-reveal&gt;</code>; it goes on the
+      inline script and every stylesheet skullet adds. No nonce covers a style
+      attribute in server HTML, so a <code>SkeletonBox</code> there has no
+      height until the page hydrates, unless you allow{" "}
+      <code>style-src-attr &apos;unsafe-inline&apos;</code>.
+    </>,
+  ],
+  [
+    "Trusted Types refuse a policy",
+    <>
+      Add <code>skullet</code> to your <code>trusted-types</code> directive,
+      beside your framework’s own (<code>vue</code>,{" "}
+      <code>svelte-trusted-html</code>). Without it skeletons still show, but no
+      shapes are remembered.
     </>,
   ],
 ];
@@ -480,7 +504,9 @@ Avatar.Skeleton = () => <SkeletonBox width={40} height={40} radius="50%" />;`}
         kept as written, so a status in a class name can be read there. It’s
         stored once the page is idle, so content that leaves before then isn’t
         kept for the next visit. Pass an <code>id</code> to key it, or Skullet
-        keys it by the page and the markup.
+        keys it by the page and the markup. The key is stored hashed, so it
+        can’t be read at a glance, but a guess can be checked: where an address
+        or <code>id</code> is sensitive, set <code>remember={"{false}"}</code>.
       </p>
       <CodeBlock
         code={`<Skeleton id="inbox" data={messages}>

@@ -19,6 +19,7 @@ export class SkulletReveal extends Base {
       reveal: (this.getAttribute("reveal") as RevealMode | null) ?? undefined,
       label: this.getAttribute("label") ?? undefined,
       remember: this.getAttribute("remember") !== "false",
+      nonce: this.nonce || undefined,
       onReveal: () => this.dispatchEvent(new Event("reveal")),
     });
     if (this.hasAttribute("loading")) this.reveal.load(content);

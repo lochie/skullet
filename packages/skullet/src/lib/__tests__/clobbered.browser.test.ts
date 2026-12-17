@@ -98,6 +98,35 @@ describe("a form whose fields are named like its properties", () => {
     expect(unsafe(root.querySelector("[skullet-snapshot]")!)).toEqual([]);
   });
 
+  it("fetches nothing from a planted style that's applied by script", async () => {
+    plant(
+      `<form skullet-style="background:url(/planted-style.png)"><input name="attributes"><input name="style"><p>1</p></form>`,
+    );
+    new Reveal(place(), { id: "shape" }).load();
+    await wait(400);
+    expect(fetched("planted-style.png")).toBe(false);
+  });
+
+  it.each([false, true])(
+    "keeps its inline size in a shape, across visits: %s",
+    (stored) => {
+      const fields = "style getAttribute setAttribute removeAttribute"
+        .split(" ")
+        .map((name) => `<input name="${name}">`)
+        .join("");
+      const root = place();
+      root.append(
+        fragment(`<form style="width: 123px;">${fields}<p>Ada</p></form>`),
+      );
+      rememberShape("shape", root);
+      storeShapes();
+      const kept = stored ? recallStored("shape") : recallShape("shape");
+      const shown = place();
+      shown.append(restore(kept!, stored));
+      expect(shown.firstElementChild!.clientWidth).toBe(123);
+    },
+  );
+
   it("makes no markup of the text in a style", async () => {
     page.ran = 0;
     const root = place();

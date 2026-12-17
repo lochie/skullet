@@ -20,7 +20,7 @@ import { HIGHLIGHT } from "../constants";
 import { PEAK, SLANT_TAN } from "../shimmer";
 
 // Held for the file, as a mounted component would: each Ghost here is destroyed straight away
-beforeAll(addStyles);
+beforeAll(() => addStyles());
 afterAll(removeStyles);
 
 afterEach(() => {

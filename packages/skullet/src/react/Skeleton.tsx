@@ -6,6 +6,7 @@ import {
   ATTR_OWN,
   ATTR_REVEAL,
   ATTR_STATUS,
+  restyle,
   shimmer,
   skeletonBoxStyle,
   type MemoryOptions,
@@ -40,7 +41,9 @@ export const SkeletonBox = ({
   useStyles();
 
   useIsomorphicLayoutEffect(() => {
-    if (ref.current) shimmer(ref.current);
+    if (!ref.current) return;
+    restyle(ref.current);
+    shimmer(ref.current);
   }, []);
 
   return (

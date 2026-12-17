@@ -16,7 +16,7 @@ import {
   SKELETON_DELAY,
 } from "..";
 
-beforeAll(addStyles);
+beforeAll(() => addStyles());
 afterAll(removeStyles);
 
 afterEach(() => {

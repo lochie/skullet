@@ -29,6 +29,7 @@ import {
 import { autoKey, restore } from "./snapshot";
 import { fillStored } from "./stored";
 import { addStyles, removeStyles } from "./styles";
+import { canParse } from "./trusted";
 import { DRAWN, watchTheme } from "./watch";
 
 export type GhostOptions = {
@@ -42,16 +43,19 @@ export type GhostOptions = {
   remember?: boolean;
   /** Measures in a microtask, with every skeleton mounting beside it and after their effects, where a sample may size itself. */
   settle?: boolean;
+  /** For the stylesheet, where nothing has added it yet. */
+  nonce?: string;
 };
 
 type Source = "ghost" | "recall" | "fallback";
 
-const FALLBACK = [100, 90, 60]
-  .map(
-    (width) =>
-      `<div ${ATTR_BLOCK} style="width:${width}%;height:0.75em;margin:0.5em 0;border-radius:0.25em"></div>`,
-  )
-  .join("");
+const fallback = () =>
+  [100, 90, 60].map((width) => {
+    const line = document.createElement("div");
+    line.setAttribute(ATTR_BLOCK, "");
+    line.style.cssText = `width:${width}%;height:0.75em;margin:0.5em 0;border-radius:0.25em`;
+    return line;
+  });
 
 // In the document before any script ran: server-rendered, so already painted at the shape it has
 const served = new WeakSet<Element>(
@@ -139,7 +143,7 @@ export class Ghost {
     private root: HTMLElement,
     private options: GhostOptions = {},
   ) {
-    addStyles();
+    addStyles(options.nonce);
     (root as HTMLElement & { [GHOSTED]?: boolean })[GHOSTED] = true;
     root.setAttribute(ATTR_LOADING, "");
     root.setAttribute("aria-hidden", "true");
@@ -339,7 +343,7 @@ export class Ghost {
         stored = html === null;
         html ??= recallStored(key);
       }
-      if (html) next = "recall";
+      if (html && canParse()) next = "recall";
       else if (this.hadContent) next = "ghost";
     }
 
@@ -351,7 +355,7 @@ export class Ghost {
         if (stored) fillStored(this.snapshot);
         this.stored = stored;
       } else if (next === "fallback") {
-        this.snapshot.innerHTML = FALLBACK;
+        this.snapshot.replaceChildren(...fallback());
         warnOnce(
           `fallback:${this.options.id}`,
           `Nothing to draw a skeleton from${this.options.id ? ` for "${this.options.id}"` : ""}. Pass \`sample\` data, or an \`id\` so its shape is remembered after the first load. For a lone placeholder box, use \`SkeletonBox\`.`,

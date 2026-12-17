@@ -2,6 +2,7 @@ import {
   defineComponent,
   getCurrentInstance,
   h,
+  inject,
   onActivated,
   onBeforeMount,
   onBeforeUnmount,
@@ -9,6 +10,7 @@ import {
   onUpdated,
   onUnmounted,
   ref,
+  ssrContextKey,
   Transition,
   watch,
   type PropType,
@@ -33,6 +35,7 @@ import {
   keepChoices,
   Memory,
   removeStyles,
+  restyle,
   shimmer,
   skeletonBoxStyle,
   type MemoryOptions,
@@ -43,7 +46,8 @@ import { claimStub, useSkullet } from "./config";
 const length = [String, Number] as PropType<string | number>;
 
 export function useStyles() {
-  onBeforeMount(addStyles);
+  const config = useSkullet();
+  onBeforeMount(() => addStyles(config.nonce));
   onUnmounted(removeStyles);
 }
 
@@ -60,7 +64,10 @@ export const SkeletonBox = defineComponent({
     const start = () => {
       if (element.value) shimmer(element.value);
     };
-    onMounted(start);
+    onMounted(() => {
+      if (element.value) restyle(element.value);
+      start();
+    });
     // Its motion is dropped while KeepAlive holds it out of the page
     onActivated(start);
     return () =>
@@ -84,6 +91,9 @@ export const Loading = defineComponent({
   setup(props, { slots }) {
     const element = ref<HTMLElement | null>(null);
     const config = useSkullet();
+    // Only in server HTML, and as it hydrates: a script Vue creates never runs, and Trusted Types can refuse it
+    const served =
+      !!inject(ssrContextKey, null) || !!getCurrentInstance()?.vnode.el;
     const script = claimStub() ? INLINE_STUB : INLINE_SCRIPT;
     let ghost: Ghost | null = null;
 
@@ -96,6 +106,7 @@ export const Loading = defineComponent({
           refetch: props.refetch,
           remember: props.remember,
           settle: true,
+          nonce: config.nonce,
         });
       }
     };
@@ -121,7 +132,7 @@ export const Loading = defineComponent({
           h("div", { [ATTR_LAYER]: "" }),
         ],
       ),
-      h("script", { nonce: config.nonce, innerHTML: script }),
+      served ? h("script", { nonce: config.nonce, innerHTML: script }) : null,
     ];
   },
 });

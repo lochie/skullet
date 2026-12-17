@@ -161,7 +161,7 @@ nonce can differ per request. React, Vue and Svelte each export one.
 import { SkulletProvider } from "skullet/react";
 
 <SkulletProvider
-  nonce={nonce} // on the inline script and stylesheets, for a Content Security Policy
+  nonce={nonce} // for a Content Security Policy, below
   mode="system" // or "light" / "dark"
   theme={theme} // below
   text={{ top: "ascender", bottom: "descender" }} // where each line of text is drawn
@@ -213,6 +213,10 @@ const theme = {
   its own, and plain CSS can set them without a provider. Vanilla JavaScript
   has `applyTheme(theme, mode)`, and `themeVariables(theme, mode)` returns
   them for a style attribute.
+
+- A value that could reach past its own declaration — one holding `{`, `}`, `;`,
+  `<`, a backslash, a comment or `url()`, or an unclosed bracket or quote — is
+  left out, with a warning in development.
 
 The docs have a theme creator to try them in.
 
@@ -356,6 +360,51 @@ else, import it once:
 ```ts
 import "skullet/styles.css";
 ```
+
+## Content Security Policy
+
+With `nonce` on the provider, skullet works under
+`script-src 'nonce-…'; style-src 'nonce-…'`: it's set on the inline script and
+every stylesheet skullet adds, and everything else is styled by script, which
+the policy allows. Without a provider, pass it where the skeleton is made:
+
+```ts
+new Reveal(element, { nonce });
+createSkeletonBox(options, { nonce });
+applyTheme(theme, mode, { nonce });
+```
+
+```html
+<skullet-reveal nonce="…" loading>…</skullet-reveal>
+```
+
+- **Server HTML** needs `skullet/styles.css` as before, loaded in a way your
+  policy allows. On React 19 the provider renders the stylesheet instead, in
+  place and with the nonce.
+- **`style-src 'self'`** works with `skullet/styles.css` loaded and no `theme`,
+  `mode` or `text` on the provider: put `skulletCSS(…)` in a stylesheet of your
+  own. On React 19, render on the server with `styles={false}` on the provider.
+  The inline script in server HTML still needs a nonce in `script-src`.
+- **Style attributes in server HTML** are blocked by either policy, and no nonce
+  covers them. `SkeletonBox` has one: it has no height, and the browser reports
+  it, until the page hydrates. So do inline styles of your own. Add
+  `style-src-attr 'unsafe-inline'` to allow them.
+- A remembered shape keeps only the inline styles your policy let through.
+
+### Trusted Types
+
+Skullet works under `require-trusted-types-for 'script'`. If you list policies
+by name, allow `skullet`, beside your framework's own:
+
+```
+trusted-types skullet vue svelte-trusted-html
+```
+
+It's used only to read back remembered shapes, which are sanitized before they
+reach the page. Left out, no shapes are remembered, with a warning in
+development; skeletons are drawn from your children or `sample`. Svelte doesn't
+start without `svelte-trusted-html`. Vue runs without `vue`, unless a template
+has static HTML or `v-html`.
 
 ## Testing
 

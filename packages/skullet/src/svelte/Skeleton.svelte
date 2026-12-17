@@ -1,5 +1,5 @@
 <script lang="ts" generics="T">
-  import { getContext, onMount, untrack, type Snippet } from 'svelte';
+  import { createRawSnippet, getContext, onMount, untrack, type Snippet } from 'svelte';
   import {
     addStyles,
     ATTR_LAYER,
@@ -66,6 +66,8 @@
 
   // The full script once a page where a provider keeps count — claimed when first rendered, the skeletons after it send a stub
   let tag: string | undefined;
+  // Not {@html}, which Trusted Types refuses: Svelte parses a snippet's HTML under its own policy
+  const script = createRawSnippet(() => ({ render: scriptTag }));
   function scriptTag() {
     if (tag === undefined) {
       const stub = !!config.boot?.sent;
@@ -177,7 +179,7 @@
   }
 
   onMount(() => {
-    addStyles();
+    addStyles(config.nonce);
     return removeStyles;
   });
 
@@ -198,14 +200,14 @@
   }
 
   function ghost(node: HTMLElement, options: GhostOptions) {
-    let controller = new Ghost(node, { ...options, settle: true });
+    let controller = new Ghost(node, { ...options, nonce: config.nonce, settle: true });
     return {
       update(next: GhostOptions) {
         const names = Object.keys(next) as (keyof GhostOptions)[];
         if (names.every((name) => next[name] === options[name])) return;
         options = next;
         controller.destroy();
-        controller = new Ghost(node, { ...next, settle: true });
+        controller = new Ghost(node, { ...next, nonce: config.nonce, settle: true });
       },
       destroy: () => controller.destroy(),
     };
@@ -264,8 +266,7 @@
             <div {...{ [ATTR_SNAPSHOT]: '' }}></div>
             <div {...{ [ATTR_LAYER]: '' }}></div>
           </div>
-          <!-- svelte-ignore hydration_html_changed -->
-          {@html scriptTag()}
+          {@render script()}
         {/if}
       {:else if pane().key === 'error'}
         {@render props.errorMessage?.(pane().error)}
