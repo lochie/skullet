@@ -1,25 +1,27 @@
-import { fill } from "./snapshot";
-
 declare const process: { env: { NODE_ENV?: string } };
 
-let dev = false;
-try {
-  // Bundlers replace the whole expression; with none, `process` doesn't exist
-  dev = process.env.NODE_ENV !== "production";
-} catch {
-  dev = false;
+export function isDev() {
+  try {
+    // Bundlers replace the whole expression; with none, `process` doesn't exist
+    return process.env.NODE_ENV !== "production";
+  } catch {
+    return false;
+  }
 }
 
-export const isDev = dev;
-
-const warned = new Set<string>();
+let warned: Set<string> | undefined;
 
 export function warnOnce(id: string, message: string) {
-  if (!isDev || warned.has(id)) return;
+  if (!isDev()) return;
+  warned ??= new Set();
+  if (warned.has(id)) return;
   warned.add(id);
   // eslint-disable-next-line no-console
   console.warn(`[skullet] ${message}`);
 }
+
+export const fill = (value: string) =>
+  value.replace(/[A-Z]/g, "X").replace(/[a-z]/g, "x").replace(/\d/g, "0");
 
 const URL_LIKE = /^(https?:|\/|data:|blob:)/;
 

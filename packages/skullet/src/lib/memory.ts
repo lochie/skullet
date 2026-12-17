@@ -46,7 +46,7 @@ export class Memory {
   ) {
     // A framework mounting it must never be handed an error: it would take its whole tree down
     attempt(() => this.start());
-    if (isDev || debugging(element)) attempt(() => this.check());
+    if (isDev() || debugging(element)) attempt(() => this.check());
   }
 
   private start() {
