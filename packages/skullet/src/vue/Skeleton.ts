@@ -30,6 +30,7 @@ import {
   Ghost,
   INLINE_SCRIPT,
   INLINE_STUB,
+  keepChoices,
   Memory,
   removeStyles,
   shimmer,
@@ -98,6 +99,7 @@ export const Loading = defineComponent({
         });
       }
     };
+    onBeforeMount(keepChoices);
     onMounted(attach);
     watch(() => [props.id, props.exact, props.refetch, props.remember], attach);
     onBeforeUnmount(() => ghost?.destroy());

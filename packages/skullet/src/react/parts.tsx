@@ -16,6 +16,7 @@ import {
   Ghost,
   INLINE_SCRIPT,
   INLINE_STUB,
+  keepChoices,
   Memory,
   removeStyles,
   SKULLET_CSS,
@@ -119,6 +120,9 @@ export const Loading = ({
     if (boot.sent) script = INLINE_STUB;
     boot.sent = true;
   }
+
+  // The one effect React runs before what it's mounting goes in
+  React.useInsertionEffect(keepChoices, []);
 
   useIsomorphicLayoutEffect(() => {
     if (!ref.current) return;

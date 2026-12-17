@@ -1,5 +1,6 @@
 import { ATTR_LAYER, ATTR_GHOST, BOOT, GHOSTED, UNCOVER } from "./constants";
 import { measureSkeleton } from "./measure";
+import { native } from "./native";
 import { type Draw, drawTogether, prepareSkeleton, shadow } from "./shimmer";
 
 /*
@@ -11,10 +12,12 @@ import { type Draw, drawTogether, prepareSkeleton, shadow } from "./shimmer";
  */
 
 // A path from the document root, so a painted chip's colour is hidden without an attribute hydration would see as a mismatch
-const pathOf = (element: Element): string =>
-  element.parentElement
-    ? `${pathOf(element.parentElement)} > :nth-child(${[...element.parentElement.children].indexOf(element) + 1})`
+const pathOf = (element: Element): string => {
+  const parent = native(element).parentElement;
+  return parent
+    ? `${pathOf(parent)} > :nth-child(${[...native(parent).children].indexOf(element) + 1})`
     : ":root";
+};
 
 type Root = HTMLElement & { [GHOSTED]?: boolean; [UNCOVER]?: () => void };
 

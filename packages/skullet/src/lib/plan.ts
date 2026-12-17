@@ -1,4 +1,5 @@
 import { ATTR_EXITING, CASCADE_SPREAD, FADE_DURATION } from "./constants";
+import { native } from "./native";
 import { KEPT } from "./styles";
 
 /** Where one piece of a reveal sits: a piece of content arriving, or a rect of the skeleton leaving. */
@@ -149,15 +150,16 @@ export function noteSkeleton(
 export function pieces(root: Element): Element[] {
   const found: Element[] = [];
   const visit = (element: Element) => {
-    for (const child of element.children) {
+    for (const node of native(element).children) {
+      const child = native(node);
       if (child.matches(KEPT)) continue;
       const ownText = [...child.childNodes].some(
         (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
       );
       if (!child.firstElementChild || ownText || child.localName === "svg") {
-        found.push(child);
+        found.push(node);
       } else {
-        visit(child);
+        visit(node);
       }
     }
   };
@@ -168,16 +170,18 @@ export function pieces(root: Element): Element[] {
 /** Finds the row of a list or the card of a grid a piece is in: its nearest ancestor with two or more siblings like it. */
 function unitFinder(root: Element) {
   const counts = new Map<Element, Map<string, number>>();
-  const kindOf = ({ localName, className }: Element) =>
-    `${localName} ${className}`;
+  const kindOf = (element: Element) => {
+    const { localName, className } = native(element);
+    return `${localName} ${className}`;
+  };
 
   const alike = (element: Element, parent: Element) => {
     // An svg's className is an object, never equal to a sibling's
-    if (typeof element.className !== "string") return 1;
+    if (typeof native(element).className !== "string") return 1;
     let kinds = counts.get(parent);
     if (!kinds) {
       counts.set(parent, (kinds = new Map()));
-      for (const child of parent.children) {
+      for (const child of native(parent).children) {
         const kind = kindOf(child);
         kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
       }
@@ -189,9 +193,9 @@ function unitFinder(root: Element) {
     for (
       let element: Element | null = piece;
       element && element !== root;
-      element = element.parentElement
+      element = native(element).parentElement
     ) {
-      const parent: Element | null = element.parentElement;
+      const parent: Element | null = native(element).parentElement;
       if (!parent) break;
       if (alike(element, parent) >= 3) return element;
     }
@@ -268,7 +272,7 @@ function sequencePlan(
     const element = unitOf(piece);
     let unit = units.get(element);
     if (!unit) {
-      unit = { rect: element.getBoundingClientRect(), size: 0 };
+      unit = { rect: native(element).getBoundingClientRect(), size: 0 };
       units.set(element, unit);
     }
     const size = sizeOf(piece);
@@ -293,7 +297,7 @@ function sequencePlan(
       const piece = found.get(element);
       if (!piece) return null;
       return at({
-        rect: element.getBoundingClientRect(),
+        rect: native(element).getBoundingClientRect(),
         unit: piece.unit.rect,
         secondary: piece.size < piece.unit.size,
         reveal,

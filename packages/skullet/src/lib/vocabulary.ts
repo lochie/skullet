@@ -12,6 +12,8 @@ export type Vocabulary = {
   has: (token: string) => boolean;
   hasProperty: (name: string) => boolean;
   testsFor: (attribute: string) => string[];
+  /** A stylesheet couldn't be read, so a name missing here may still be one it selects by. */
+  partial: boolean;
 };
 
 const NAME = String.raw`(?:\\[\da-f]{1,6}\s?|\\.|[\w-]|[^\0-\x7f])+`;
@@ -26,13 +28,14 @@ const unescape = (value: string) =>
   );
 
 // Throws for a stylesheet from another origin, served without CORS
-const rulesOf = (sheet: CSSStyleSheet | null) => {
+const readable = (sheet: CSSStyleSheet | null) => {
   try {
-    return sheet?.cssRules ?? [];
+    return sheet?.cssRules;
   } catch {
-    return [];
+    return null;
   }
 };
+const rulesOf = (sheet: CSSStyleSheet | null) => readable(sheet) ?? [];
 
 function walk(rules: ArrayLike<CSSRule>, names: Names) {
   for (const rule of Array.from(rules) as (CSSStyleRule &
@@ -76,17 +79,34 @@ const propertiesIn = (sheet: CSSStyleSheet) =>
       .match(/--[\w-]+/g),
   ));
 
-/** The names in every stylesheet that reaches `element`. */
-export function vocabularyOf(element: Element): Vocabulary {
+function once<T>(work: (name: string) => T) {
+  const known = new Map<string, T>();
+  return (name: string): T => {
+    if (!known.has(name)) known.set(name, work(name));
+    return known.get(name)!;
+  };
+}
+
+/** The names in every stylesheet that reaches `element`, or with `hurry` in those read before, as reading one is slow. */
+export function vocabularyOf(element: Element, hurry = false): Vocabulary {
   const root = element.getRootNode() as Document;
-  const sheets = [...root.styleSheets, ...(root.adoptedStyleSheets ?? [])];
-  const all = sheets.map(namesIn);
+  const sheets = [
+    ...root.styleSheets,
+    ...(root.adoptedStyleSheets ?? []),
+  ].filter((sheet) => !hurry || known.has(sheet));
+  const all = sheets.map((sheet) =>
+    hurry ? known.get(sheet)! : namesIn(sheet),
+  );
   return {
-    has: (token) => all.some(({ tokens }) => tokens.has(token)),
-    hasProperty: (name) =>
+    // A list asks for the same few names once a row
+    has: once((token) => all.some(({ tokens }) => tokens.has(token))),
+    hasProperty: once((name) =>
       sheets.some((sheet) => propertiesIn(sheet).has(name)),
-    testsFor: (name) =>
+    ),
+    testsFor: once((name) =>
       all.flatMap(({ tests }) => [...(tests.get(name) ?? [])]),
+    ),
+    partial: sheets.some((sheet) => readable(sheet) === null),
   };
 }
 

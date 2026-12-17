@@ -1,4 +1,5 @@
 import { ATTR_DEBUG, ATTR_XRAY } from "./constants";
+import { native } from "./native";
 
 type Entry = {
   state: "loading" | "shown";
@@ -60,7 +61,7 @@ function pinned(element: Element | null): boolean {
   if (!element) return false;
   return (
     getComputedStyle(element).position === "fixed" ||
-    pinned(element.parentElement)
+    pinned(native(element).parentElement)
   );
 }
 

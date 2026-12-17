@@ -7,8 +7,10 @@ import {
   forgetShapes,
   recallShape,
   recallStored,
+  rememberShape,
   storeShapes,
 } from "../shapes";
+import { store } from "../stored";
 
 const KEY = "skullet:shapes";
 const whole = () => localStorage.getItem(KEY) ?? "";
@@ -677,6 +679,48 @@ describe("a stored shape at another width", () => {
     expect(recallStored("boxed")).toBeNull();
     expect(recallStored("plain")).not.toBeNull();
   });
+
+  describe("needn't be exact", () => {
+    // `:checked` isn't stored, so the copy misses what it adds
+    const ticked = (height: number, name = "") => {
+      css(`input:checked + p { height: ${height}px; margin: 0 }`);
+      return `<div class="${name}"><input type="checkbox" checked><p>x</p><div style="height: 200px"></div></div>`;
+    };
+    const blind = (text: string) =>
+      Object.defineProperty(css(text).sheet, "cssRules", {
+        get() {
+          throw new DOMException("Not allowed", "SecurityError");
+        },
+      });
+
+    it("stored and recalled when it's a little off", () => {
+      const markup = ticked(80);
+      visit(markup);
+      const { shape } = comeBack();
+      const off = real(markup).offsetHeight - shape.offsetHeight;
+      expect(off).toBeGreaterThan(20);
+      expect(off).toBeLessThan(80);
+    });
+
+    it("not stored when it's far off", () => {
+      visit(ticked(400));
+      expect(recallStored("shape")).toBeNull();
+    });
+
+    it("not stored a little off when an unreadable stylesheet may be why", () => {
+      const markup = ticked(80, "from-elsewhere");
+      blind(`.from-elsewhere { color: red }`);
+      visit(markup);
+      expect(recallStored("shape")).toBeNull();
+    });
+
+    it("stored though a stylesheet that names nothing in it can't be read", () => {
+      const markup = ticked(80);
+      blind(`@font-face { font-family: Elsewhere; src: local(Elsewhere) }`);
+      visit(markup);
+      expect(recallStored("shape")).not.toBeNull();
+    });
+  });
 });
 
 describe("a shape that only fits as it was", () => {
@@ -1132,7 +1176,7 @@ describe("leaving", () => {
     const writes = vi.spyOn(Storage.prototype, "setItem");
     reveal.destroy();
     expect(copies).toHaveBeenCalledTimes(1); // For this visit, and none to store
-    expect(recallShape("shape")).toContain("Person 19");
+    expect(recallShape("shape")).toMatch(/(<p>X\w+ 00?<\/p>){20}/);
     // Still on the page, as a pane fading out is
     await wait(2500);
     expect(copies).toHaveBeenCalledTimes(1);
@@ -1207,11 +1251,11 @@ describe("a skeleton from an earlier visit", () => {
 
 describe("the store", () => {
   it.each([
-    `{"v":3}`,
-    `{"v":3,"shapes":null}`,
-    `{"v":3,"shapes":[]}`,
-    `{"v":3,"shapes":{"KEY":5}}`,
-    `{"v":3,"shapes":{"KEY":{}}}`,
+    `{"v":4}`,
+    `{"v":4,"shapes":null}`,
+    `{"v":4,"shapes":[]}`,
+    `{"v":4,"shapes":{"KEY":5}}`,
+    `{"v":4,"shapes":{"KEY":{}}}`,
   ])("survives %s", (corrupt) => {
     visit("<p>a</p>");
     const { shapes, ...rest } = JSON.parse(whole());
@@ -1262,5 +1306,105 @@ describe("the store", () => {
     const { shape } = comeBack();
     expect(shape.querySelector("td")).not.toBeNull();
     expect(shape.innerHTML).not.toContain("planted");
+  });
+});
+
+describe("embedded pages", () => {
+  const style = `width:200px;height:40px;margin:3px;background:#eee url(/users/zqalice.png);--who:'zqAlice Smith';font-family:zqFont`;
+
+  it.each([
+    ["iframe", `<iframe srcdoc="" title="zqAlice" style="${style}"></iframe>`],
+    ["object", `<object style="${style};display:block"></object>`],
+    [
+      "embed",
+      `<embed type="image/svg+xml" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" style="${style}">`,
+    ],
+  ])("stores only the box of an %s", async (tag, markup) => {
+    const live = real(`<p>Text</p>${markup}`);
+    const box = () => live.querySelector(tag)!.getBoundingClientRect();
+    // Firefox gives an embed no box until it has loaded
+    await vi.waitFor(() => expect(box().width).toBeGreaterThan(0));
+    rememberShape("shape", live);
+    storeShapes();
+    forgetShapes({ persisted: false });
+    expect(recallStored("shape")).toMatch(/width: 20[04]px; height: auto/);
+    expect(raw()).not.toMatch(/zq|url|users|font-family|--who/);
+
+    const { shape } = comeBack();
+    const was = box();
+    const now = shape.querySelector("p + span")!.getBoundingClientRect();
+    expect([now.width, now.height]).toEqual([was.width, was.height]);
+    const top = (box: DOMRect, of: Element) =>
+      box.top - of.getBoundingClientRect().top;
+    expect(top(now, shape)).toBeCloseTo(top(was, live), 1);
+  });
+
+  it("stores nothing a browser would write out as markup", () => {
+    const root = place();
+    const reveal = new Reveal(root, { id: "shape" });
+    const content = document.createElement("div");
+    content.append("Text");
+    content.append(document.createProcessingInstruction("x", "zqAlice"));
+    reveal.show(content);
+    storeShapes();
+    expect(recallStored("shape")).not.toBeNull();
+    expect(raw()).not.toContain("zq");
+    reveal.destroy();
+  });
+});
+
+describe("long inline styles", () => {
+  const took = (style: string) => {
+    const root = real(`<p>a</p>`);
+    root.querySelector("p")!.setAttribute("style", style);
+    const start = performance.now();
+    store(root);
+    return performance.now() - start;
+  };
+  const props = (count: number) =>
+    Array.from({ length: count }, (_, i) => `--x${i}:1px`).join(";");
+
+  // Each took over half a second, and four times that at twice the length
+  it.each([
+    ["semicolons", `--x:"${";".repeat(80_000)}"`],
+    ["custom properties", props(20_000)],
+    ["a comment", `--x:var(/*${"var(".repeat(20_000)}*/--a)`],
+    ["escapes", `--x:"${`\\"`.repeat(40_000)}"`],
+    ["brackets", `--x:${"(".repeat(1000)};${")".repeat(1000)}`],
+  ])("never hold the page up: %s", (_, style) => {
+    took("color: red");
+    expect(took(style)).toBeLessThan(400);
+  });
+
+  it("keep what they did", () => {
+    css(`p { --known: 1px; --size: 2px }`);
+    const url = `url("data:image/svg+xml;utf8,<svg fill='rgb(0,0,0)'>;${"a;".repeat(5000)}</svg>")`;
+    const root = real("<p>a</p>");
+    root
+      .querySelector("p")!
+      .setAttribute(
+        "style",
+        `color: red; background: ${url}; --known: 4px; --other: 5px; ${props(300)}; width: calc(1px + var(--size)); height: var(--gone); --size: "a;b"; padding: 3px !important; margin: var(--size, 4px); display: block`,
+      );
+    const stored = store(root)!;
+    expect(stored).not.toMatch(/svg|--x|--other|--gone|a;|color: red/);
+    for (const kept of [
+      "--known: 4px",
+      "width: calc(1px + var(--size))",
+      "padding: 3px !important",
+      "margin: var(--size, 4px)",
+      "display: block",
+    ]) {
+      expect(stored).toContain(kept);
+    }
+  });
+
+  it("store no comment", () => {
+    css(`p { --size: 2px }`);
+    const root = real("<p>a</p>");
+    root
+      .querySelector("p")!
+      .setAttribute("style", "padding: calc(/* zqAlice */ var(--size))");
+    expect(store(root) ?? "").not.toContain("zq");
   });
 });

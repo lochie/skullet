@@ -1,9 +1,11 @@
-import { hash, serialize } from "./snapshot";
+import { attempt } from "./shimmer";
+import { hash } from "./snapshot";
 import { store } from "./stored";
+import { serialize } from "./visit";
 
 const STORAGE_KEY = "skullet:shapes";
 const ERA_KEY = "skullet:era"; // Changed by every forget, so a tab can tell there's been one
-const VERSION = 3; // Bumped whenever the stored markup changes meaning
+const VERSION = 4; // Bumped whenever the stored markup changes meaning
 const MAX_SHAPES = 50;
 
 const IDLE = 500; // Where there's no idle callback, long enough for a reveal to finish
@@ -13,7 +15,7 @@ type Stored = Record<string, string>; // Oldest first, under hashed keys: a key 
 
 type Keeper = { save: () => void; stop: () => void };
 
-// Real text, kept in memory only — exact for a reload within the same visit
+// Shapes for this visit only, their text masked
 const session = new Map<string, string>();
 const shown = new Map<string, Set<Keeper>>();
 const pending = new Map<string, HTMLElement>(); // Shown, and yet to be stored
@@ -159,12 +161,14 @@ export function storeShapes(budget = Infinity) {
     pending.delete(key);
     if (!waiting.isConnected || !waiting.offsetHeight) continue;
     const name = hash(key);
-    const html = store(waiting, () => (earlier ??= read())[name]);
+    const html = attempt(() =>
+      store(waiting, () => (earlier ??= read())[name]),
+    );
     stored.set(key, {
       html: session.get(key)!,
       width: waiting.offsetWidth,
     });
-    if (html !== null) made.push([name, html]);
+    if (html) made.push([name, html]);
     if (performance.now() - start > budget) break;
   }
 
@@ -191,7 +195,7 @@ export function abandonShape(element: HTMLElement) {
   }
 }
 
-/** The real markup, from earlier this visit. */
+/** Markup from earlier this visit, its text masked. */
 export const recallShape = (key: string): string | null =>
   session.get(key) ?? null;
 

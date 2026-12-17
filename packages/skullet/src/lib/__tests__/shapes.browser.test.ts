@@ -111,7 +111,7 @@ describe("shapes", () => {
     rememberShape("feed", mount(`<p>Ada Lovelace</p>`.repeat(4000)));
     storeShapes();
     expect(measure).not.toHaveBeenCalled();
-    expect(recallShape("feed")).toContain("Ada Lovelace");
+    expect(recallShape("feed")).toContain("<p>X");
     expect(recallStored("feed")).toBeNull();
     measure.mockRestore();
   });
@@ -129,9 +129,9 @@ describe("shapes", () => {
     expect(recallStored("post")).not.toBeNull();
   });
 
-  it("recalls real text within a visit and only a width across visits", () => {
+  it("recalls a mask of the text within a visit and only a width across visits", () => {
     rememberShape("profile", mount(`<p>Ada Lovelace</p>`));
-    expect(recallShape("profile")).toContain("Ada Lovelace");
+    expect(recallShape("profile")).toMatch(/^<p>X[chstu]{2} X[chstu]{7}<\/p>$/);
 
     forgetShapes({ persisted: false });
     expect(recallShape("profile")).toBeNull();

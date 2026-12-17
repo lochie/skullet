@@ -1,4 +1,4 @@
-const SVG = "http://www.w3.org/2000/svg";
+export const SVG = "http://www.w3.org/2000/svg";
 
 /** An `<svg>` to draw flat and filled, placed in px from the bone's corner. */
 export type Shape = {
@@ -15,7 +15,7 @@ const SHAPES = new Set([...SOLIDS, "line", "path", "polyline"]);
 const REFERENCES = "use, image, text, foreignObject";
 const UNSURE = "svg, animate"; // another set of units, or a shape on the move: no details cut
 
-const GEOMETRY =
+export const GEOMETRY =
   "cx cy d height pathLength points preserveAspectRatio r rx ry transform viewBox width x x1 x2 y y1 y2";
 
 const MAX_SHAPES = 60; // past this it's an illustration, whose outline is mostly its box

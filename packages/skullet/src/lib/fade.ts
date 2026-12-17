@@ -1,8 +1,10 @@
 import {
+  ATTR_APART,
   ATTR_RECT,
   ATTR_LAYER,
   ATTR_EXITING,
   ATTR_GHOST,
+  ATTR_LOADING,
   ATTR_OWN,
   ATTR_PANE,
   ATTR_SNAPSHOT,
@@ -13,6 +15,7 @@ import {
 import { imageReady, pendingImages } from "./images";
 import { animationsOf, canAnimate, prefersReducedMotion } from "./motion";
 import { warnOnce } from "./dev";
+import { native } from "./native";
 import {
   planReveal,
   pieces,
@@ -42,7 +45,7 @@ function appear(
 ) {
   if (prefersReducedMotion()) return Promise.resolve();
   return settle(
-    element.animate([{ ...enter, opacity: from }, { opacity: 1 }], {
+    native(element).animate([{ ...enter, opacity: from }, { opacity: 1 }], {
       duration,
       delay,
       easing: "ease",
@@ -282,11 +285,10 @@ export type PaneBox = {
 
 /** The top margins of `parent`'s first boxes that meet at `top`, into `margins`; whether a box ended the run. */
 function meeting(parent: Element, top: number, margins: number[]): boolean {
-  for (const node of parent.childNodes) {
-    if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
-      return true;
-    }
-    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+  for (const node of native(parent).childNodes) {
+    const { nodeType, textContent } = native(node);
+    if (nodeType === Node.TEXT_NODE && textContent?.trim()) return true;
+    if (nodeType !== Node.ELEMENT_NODE) continue;
     const element = node as Element;
     const { display, position, float, marginTop, marginBottom } =
       getComputedStyle(element);
@@ -297,7 +299,7 @@ function meeting(parent: Element, top: number, margins: number[]): boolean {
       continue;
     }
     if (/^(inline|table-)/.test(display)) return true;
-    const rect = element.getBoundingClientRect();
+    const rect = native(element).getBoundingClientRect();
     // Pushed down by its margin, or its parent's padding: held in already
     if (Math.abs(rect.top - top) > 0.1) return true;
     margins.push(parseFloat(marginTop) || 0);
@@ -321,7 +323,7 @@ function leadOf(element: Element, top: number) {
 export function boxOf(element: HTMLElement): PaneBox {
   // Fractional, not offset*: a width rounded down rewraps a shrink-to-fit pane's text as it leaves
   const rect = element.getBoundingClientRect();
-  const parent = element.offsetParent ?? document.documentElement;
+  const parent = native(element.offsetParent ?? document.documentElement);
   const origin = parent.getBoundingClientRect();
   return {
     top: rect.top - origin.top - parent.clientTop,
@@ -404,6 +406,12 @@ export function fadeOut(element: HTMLElement, box?: PaneBox): Promise<void> {
   // Content moving on: the bones standing in for its images go with it
   if (parent && !isSkeleton(element)) clearStandIns(parent);
   const stood = popOut(element, box);
+  // The content's own form has the same id, and fields elsewhere that name it would find this one first
+  for (const form of element.querySelectorAll(
+    `[${ATTR_LOADING}] form[id]:not([${ATTR_APART}])`,
+  )) {
+    native(form).removeAttribute("id");
+  }
 
   const fade = (delay: number, duration: number) => {
     if (!canAnimate()) {

@@ -14,6 +14,7 @@ import {
   boxOf,
   fadeIn,
   fadeOut,
+  keepChoices,
   Memory,
   redraw,
 } from "../lib";
@@ -60,6 +61,7 @@ const Fallback = defineComponent({
           left: `${box.left}px`,
           width: `${box.width}px`,
         });
+        keepChoices();
         reveal.prepend(copy);
 
         redraw(copy, { id: props.id, remember: props.remember });

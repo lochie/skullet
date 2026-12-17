@@ -13,6 +13,8 @@ import {
   UNCOVER,
 } from "./constants";
 import { reportLoading } from "./debug";
+import { blockSubmit, returnChoices, setApart } from "./fields";
+import { native } from "./native";
 import { noteSkeleton } from "./plan";
 import { isDev, warnOnce } from "./dev";
 import { changesSkeleton, markCovered, measureSkeleton } from "./measure";
@@ -146,6 +148,30 @@ export class Ghost {
     this.ghost = child(root, ATTR_GHOST);
     this.snapshot = child(root, ATTR_SNAPSHOT);
     this.layer = child(root, ATTR_LAYER);
+    // A framework mounting it must never be handed an error: it would take its whole tree down
+    attempt(() => {
+      blockSubmit(root);
+      setApart(this.ghost, root, ATTR_GHOST);
+      returnChoices();
+    });
+    attempt(() => this.start());
+    // A microtask is still before paint
+    if (!options.settle) {
+      Ghost.open([this]);
+      return;
+    }
+    opening.add(this);
+    waiting++;
+    queueMicrotask(() => {
+      if (--waiting) return;
+      const ghosts = [...opening];
+      opening.clear();
+      Ghost.open(ghosts);
+    });
+  }
+
+  private start() {
+    const { root, options } = this;
     shadow(this.layer);
 
     this.hadContent = hasContent(this.ghost);
@@ -165,19 +191,6 @@ export class Ghost {
       });
     }
     this.choose();
-    // A microtask is still before paint
-    if (!options.settle) {
-      Ghost.open([this]);
-      return;
-    }
-    opening.add(this);
-    waiting++;
-    queueMicrotask(() => {
-      if (--waiting) return;
-      const ghosts = [...opening];
-      opening.clear();
-      Ghost.open(ghosts);
-    });
   }
 
   private static open(ghosts: Ghost[]) {
@@ -206,6 +219,16 @@ export class Ghost {
     (root as HTMLElement & { [UNCOVER]?: () => void })[UNCOVER]?.();
 
     this.mutations = new MutationObserver((records) => {
+      // A framework rendering again can add a field, or write its form back
+      if (
+        records.some(
+          ({ type, attributeName }) =>
+            type === "childList" || attributeName === "form",
+        )
+      ) {
+        setApart(this.ghost, root, ATTR_GHOST);
+        this.mutations!.takeRecords();
+      }
       if (changesSkeleton(this.ghost, records)) this.schedule();
     });
     this.mutations.observe(this.ghost, {
@@ -271,7 +294,8 @@ export class Ghost {
   }
 
   private get active() {
-    return this.source === "ghost" ? this.ghost : this.snapshot;
+    // Unchosen, as choosing failed: what's mounted is still there to draw from
+    return (this.source ?? "ghost") === "ghost" ? this.ghost : this.snapshot;
   }
 
   // What the bones were drawn from, far cheaper to read than measuring again
@@ -281,7 +305,7 @@ export class Ghost {
     // On the page, so scrolling changes nothing
     const boxes = [left + scrollX, top + scrollY, width, height];
     for (const element of this.active.querySelectorAll(":not(svg *)")) {
-      const box = element.getBoundingClientRect();
+      const box = native(element).getBoundingClientRect();
       boxes.push(box.left - left, box.top - top, box.width, box.height);
     }
     return {
@@ -321,7 +345,9 @@ export class Ghost {
 
     if (next !== this.source) {
       if (next === "recall" && html) {
-        this.snapshot.replaceChildren(restore(html, stored));
+        const shape = restore(html, stored);
+        setApart(shape, this.root, ATTR_SNAPSHOT);
+        this.snapshot.replaceChildren(shape);
         if (stored) fillStored(this.snapshot);
         this.stored = stored;
       } else if (next === "fallback") {

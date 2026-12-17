@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
-import { autoKey, fill, restore, serialize } from "../snapshot";
+import { autoKey, fill, restore } from "../snapshot";
+import { serialize } from "../visit";
 import { sampleFrom } from "../dev";
 
 const mount = (html: string) => {
@@ -24,8 +25,8 @@ describe("serialize", () => {
     expect(html).not.toMatch(/script|onerror|javascript:|src=|srcset|iframe/);
   });
 
-  it("keeps real text, for memory only", () => {
-    expect(serialize(mount(`<p>Ada</p>`))).toContain("Ada");
+  it("masks the text", () => {
+    expect(serialize(mount(`<p>Ada</p>`))).toBe("<p>Xhs</p>");
   });
 
   it("drops form values", () => {

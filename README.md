@@ -18,8 +18,8 @@ import { Skeleton } from "skullet/react";
 </Skeleton>;
 ```
 
-While it loads, the content is measured into a skeleton that takes exactly its
-space, so nothing moves when it arrives.
+While it loads, the content is measured into a skeleton that takes about the
+same space, and the reveal eases any difference.
 
 See the [package README](packages/skullet/README.md) for full API documentation.
 

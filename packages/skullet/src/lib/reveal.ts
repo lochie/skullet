@@ -1,4 +1,5 @@
 import { ATTR_GHOST, ATTR_PANE, ATTR_REVEAL, ATTR_STATUS } from "./constants";
+import { keepChoices } from "./fields";
 import { fadeIn, fadeOut } from "./fade";
 import type { RevealMode } from "./plan";
 import { Ghost } from "./ghost";
@@ -41,6 +42,7 @@ export class Reveal {
     if (content) ghost.append(content);
     loading.append(ghost);
 
+    keepChoices();
     const pane = this.swap(loading);
     // Outside the skeleton, which is hidden from screen readers
     if (this.options.label) {

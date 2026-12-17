@@ -4,8 +4,8 @@ Smart skeleton states for React, Vue, Svelte, and vanilla JavaScript.
 
 Wrap what you'd render once your data arrives. While it loads, skullet lays that
 content out unseen and draws a skeleton over it: a bar for every line of text,
-a block for every image, control and button. The skeleton takes exactly the
-space the content will, so nothing moves when it arrives.
+a block for every image, control and button. The skeleton takes about the space
+the content will, and the reveal eases any difference.
 
 ## Installation
 
@@ -273,7 +273,7 @@ measured from.
 Skullet uses the best it has, in this order:
 
 1. The data on screen, when you force `loading` over it.
-2. The data it last showed under the same `id`, so a reload is exact.
+2. The data it last showed under the same `id`, so a reload is as close as its data.
 3. The shape remembered from a previous visit.
 4. Your `sample`.
 5. Plain children, rendered without their data.
@@ -283,7 +283,9 @@ In development, skullet warns when a skeleton and its content differ in size,
 and when data-driven content has no `sample` it logs one for you to paste, with
 your data's keys and lengths and every value replaced.
 
-Within a visit a shape keeps the real content, in memory. Across visits
+Within a visit a shape is kept in memory, with its text masked: each letter,
+digit and emoji is replaced by a stand-in, so it wraps within a line or so of
+the real text. Class names, ids and inline sizes stay as they are. Across visits
 `localStorage` holds a rougher copy. Text, links, labels, media sources and form
 values are left out of it, but anyone who can read the device's storage can
 still see:
@@ -302,7 +304,7 @@ that leaves sooner isn't remembered for the next visit.
 
 Text that wrapped can come back a line out at another width, and the reveal
 eases to the difference. A shape isn't stored if it holds more than about
-1,000 words, or if it depends on a stylesheet skullet can't read: one from
+1,000 words, if it comes out far from the content's height, or if it depends on a stylesheet skullet can't read: one from
 another origin, linked without `crossorigin`.
 
 Clear them on sign-out, here and in every open tab. Clear your data first:

@@ -1,7 +1,8 @@
-import { ATTR_COVERED, MEDIA_TAGS } from "./constants";
+import { ATTR_APART, ATTR_COVERED, MEDIA_TAGS } from "./constants";
+import { native } from "./native";
 
 export const MEDIA = new Set(MEDIA_TAGS);
-export const REMOVED = "script, noscript, template, base, meta, link";
+export const REMOVED = `script, noscript, template, base, meta, link, [${ATTR_APART}]`;
 const REPLACED = new Set(["iframe", "object", "embed"]);
 const STRIPPED = new Set([
   "src",
@@ -24,62 +25,58 @@ export const isButton = (element: Element) =>
   element.localName === "input" &&
   /^(button|submit|reset)$/.test((element as HTMLInputElement).type);
 
+/** Takes out of `root` what runs or loads; returns what stands in for each element it replaced. */
 export function sanitize(root: ParentNode) {
+  const stands = new Map<Node, HTMLElement>();
   for (const element of root.querySelectorAll(REMOVED)) element.remove();
 
-  for (const element of root.querySelectorAll("*")) {
+  for (const node of root.querySelectorAll("*")) {
+    const element = native(node);
     if (REPLACED.has(element.localName)) {
       const stand = document.createElement("span");
       stand.style.cssText = element.getAttribute("style") ?? "";
       stand.style.display ||= "inline-block";
       element.replaceWith(stand);
+      stands.set(node, stand);
       continue;
     }
 
-    for (const { name, value } of [...element.attributes]) {
+    for (const attribute of element.hasAttributes()
+      ? [...element.attributes]
+      : []) {
+      const { name, value } = attribute;
       const lower = name.toLowerCase();
       const unsafe =
         lower.startsWith("on") ||
         STRIPPED.has(lower) ||
         (lower.endsWith("href") && /^\s*javascript:/i.test(value));
-      if (unsafe) element.removeAttribute(name);
+      // The node, as a name is lowercased first and can miss
+      if (unsafe) element.removeAttributeNode(attribute);
     }
 
     if (element.localName === "img") element.setAttribute("alt", "");
     // With no label it sits on another baseline, and a line of it is another height
-    if (isButton(element)) element.setAttribute("value", "x");
+    if (isButton(node)) element.setAttribute("value", "x");
   }
 
   for (const source of root.querySelectorAll("video source, picture source")) {
     source.remove();
   }
+  return stands;
 }
 
 // Chromium never frees an <img> cloned into the live document and then stripped of its src
 let inert: Document | undefined;
 
-/** A copy of `root` with its media at their sizes, and each node of it beside the one it copies. */
+/** A copy of `root` with its media at their sizes. */
 export function cloneSized(root: HTMLElement) {
   inert ??= document.implementation.createHTMLDocument("");
   const clone = inert.importNode(root, true);
-  const show =
-    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT | NodeFilter.SHOW_COMMENT;
-  const original = document.createTreeWalker(root, show);
-  const copy = document.createTreeWalker(clone, show);
-  const pairs: [original: Node, copy: Node][] = [];
-  while (original.nextNode() && copy.nextNode()) {
-    pairs.push([original.currentNode, copy.currentNode]);
-  }
-
-  for (const [a, b] of pairs) {
-    if (MEDIA.has((a as Element).localName) || isReplaced(a)) {
-      pin(a as Element, b as HTMLElement);
-    }
-  }
-  return { clone, pairs };
+  const media = `${[...MEDIA, ...REPLACED]}`;
+  const copies = clone.querySelectorAll<HTMLElement>(media);
+  root.querySelectorAll(media).forEach((node, i) => pin(node, copies[i]!));
+  return clone;
 }
-
-const isReplaced = (node: Node) => REPLACED.has((node as Element).localName);
 
 /** Holds `b` to the size of `a`. */
 export function pin(a: Element, b: HTMLElement) {
@@ -96,13 +93,6 @@ export function pin(a: Element, b: HTMLElement) {
   }
 }
 
-/** The markup in `root`, safe to draw from: no scripts, handlers or media sources. Its text is real, so it's for memory only. */
-export function serialize(root: HTMLElement): string {
-  const { clone } = cloneSized(root);
-  sanitize(clone);
-  return clone.innerHTML;
-}
-
 /** Markup to draw from. `stored` is from an earlier visit, so anything could have written it: nothing in it may load. */
 export function restore(html: string, stored = false): DocumentFragment {
   const template = document.createElement("template");
@@ -113,14 +103,16 @@ export function restore(html: string, stored = false): DocumentFragment {
   for (const drawn of content.querySelectorAll("svg, style")) {
     drawn.replaceChildren();
   }
-  for (const element of content.querySelectorAll("*")) {
-    for (const { name, value } of [...element.attributes]) {
+  for (const node of content.querySelectorAll("*")) {
+    const element = native(node);
+    for (const attribute of [...element.attributes]) {
+      const { name, value } = attribute;
       if (
         /(url|src|image|image-set)\(/i.test(value) ||
         (name === "style" && value.includes("\\")) ||
         (value && /^(background|(.*:)?href)$/i.test(name))
       ) {
-        element.removeAttribute(name);
+        element.removeAttributeNode(attribute);
       }
     }
   }
@@ -128,12 +120,13 @@ export function restore(html: string, stored = false): DocumentFragment {
 }
 
 const signature = (element: Element, depth: number): string =>
-  [...element.children]
-    .map((child) => {
+  [...native(element).children]
+    .map((node) => {
+      const child = native(node);
       const classes = [...child.classList].sort().join(".");
       const inner =
         depth > 1 && child.firstElementChild
-          ? `(${signature(child, depth - 1)})`
+          ? `(${signature(node, depth - 1)})`
           : "";
       return `${child.localName}${classes ? `.${classes}` : ""}${inner}`;
     })

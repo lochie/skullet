@@ -204,13 +204,24 @@ const sizeOf = (element: HTMLElement) => ({
 const compare = (
   skeleton: { width: number; height: number },
   content: { width: number; height: number },
+  off = TOLERANCE,
 ): string[] =>
   Math.abs(skeleton.width - content.width) <= TOLERANCE &&
-  Math.abs(skeleton.height - content.height) <= TOLERANCE
+  Math.abs(skeleton.height - content.height) <= off
     ? []
     : [
         `skeleton ${skeleton.width}×${skeleton.height}px, content ${content.width}×${content.height}px`,
       ];
+
+/** The tallest line of text in `root`. */
+const lineIn = (root: Element) =>
+  Math.max(
+    TOLERANCE,
+    ...Array.from(root.querySelectorAll("*"), (element) => {
+      const { lineHeight, fontSize } = getComputedStyle(element);
+      return parseFloat(lineHeight) || parseFloat(fontSize) * 1.5;
+    }),
+  );
 
 /** Revealing content after a skeleton drawn from that same content moves nothing. */
 export function verifyNoJump(
@@ -227,7 +238,7 @@ export function verifyNoJump(
   return result(compare(skeleton, content), `${content.height}px either side`);
 }
 
-/** A skeleton drawn from the shape remembered on the last reveal is the content's size. */
+/** A skeleton drawn from the shape remembered on the last reveal is the content's size, within a line for one whose text was only masked. */
 export function verifyRecall(
   t: SkulletApi,
   testCase: GeometryCase,
@@ -238,7 +249,9 @@ export function verifyRecall(
   t.forgetShapes();
   const id = `case:${testCase.label}`;
   let reveal = new t.Reveal(stage, { id });
-  const content = sizeOf(reveal.show(fragment(testCase.html)));
+  const shown = reveal.show(fragment(testCase.html));
+  const content = sizeOf(shown);
+  const line = persisted ? TOLERANCE : lineIn(shown);
   if (persisted) {
     // Stores it while it's shown; again once it's gone, as leaving saves it to memory
     t.forgetShapes({ persisted: false });
@@ -249,7 +262,7 @@ export function verifyRecall(
   }
 
   const loading = reveal.load();
-  const failures = compare(sizeOf(loading), content);
+  const failures = compare(sizeOf(loading), content, line);
   // Draws what's still waiting on its microtask
   reveal.destroy();
   if (!bonesIn(loading).length) failures.push("no bones drawn");

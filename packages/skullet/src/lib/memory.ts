@@ -1,6 +1,7 @@
 import { ATTR_REVEAL } from "./constants";
 import { debugging, reportReveal } from "./debug";
 import { isDev, sampleFrom, warnOnce } from "./dev";
+import { rejoin } from "./fields";
 import { takeLoadingSize } from "./ghost";
 import { changesSkeleton } from "./measure";
 import {
@@ -11,6 +12,7 @@ import {
   shapeEra,
   trackShape,
 } from "./shapes";
+import { attempt } from "./shimmer";
 import { autoKey } from "./snapshot";
 
 export type MemoryOptions = {
@@ -41,12 +43,14 @@ export class Memory {
     private element: HTMLElement,
     private options: MemoryOptions = {},
   ) {
-    this.start();
-    if (isDev || debugging(element)) this.check();
+    // A framework mounting it must never be handed an error: it would take its whole tree down
+    attempt(() => this.start());
+    if (isDev || debugging(element)) attempt(() => this.check());
   }
 
   private start() {
     const { element, options } = this;
+    rejoin(element);
     this.key = options.id ?? autoKey(element);
     if (options.remember === false) {
       if (this.key) forgetShape(this.key);
@@ -103,7 +107,7 @@ export class Memory {
     if (options.remember === false && key && options.id === id)
       forgetShape(key);
     this.options = options;
-    this.start();
+    attempt(() => this.start());
   }
 
   private schedule = () => {
@@ -124,8 +128,9 @@ export class Memory {
       this.element.isConnected &&
       this.element.offsetHeight
     ) {
+      const { key, element } = this;
       this.size = this.measure();
-      remember(this.key, this.element);
+      attempt(() => remember(key, element));
     }
   }
 

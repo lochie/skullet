@@ -364,10 +364,10 @@ export const Docs = ({ downloads }: { downloads?: number }) => (
     <header className={styles.header}>
       <h1>Skullet</h1>
       <p>
-        Skullet draws a skeleton of exactly what is about to load, for React,
-        Vue, Svelte and vanilla JavaScript. Your content is laid out unseen and
+        Skullet draws a skeleton of what is about to load, for React, Vue,
+        Svelte and vanilla JavaScript. Your content is laid out unseen and
         traced, a bar for each line of text and a block for each image or
-        control, so nothing moves when it arrives.
+        control, and the reveal eases any difference in size.
       </p>
     </header>
 
@@ -472,15 +472,15 @@ Avatar.Skeleton = () => <SkeletonBox width={40} height={40} radius="50%" />;`}
     <Section id="memory" title="Memory">
       <p>
         A reveal remembers the shape it showed for its next skeleton. Within a
-        visit it keeps the real content, in memory, and is exact. Across visits{" "}
-        <code>localStorage</code> holds the layout: each text is a rough width
-        and a count of its typed line breaks (rough above three), drawn back as
-        generic words. The structure, inline sizes, and the classes and
-        attributes your CSS selects by are kept as written, so a status in a
-        class name can be read there. It’s stored once the page is idle, so
-        content that leaves before then isn’t kept for the next visit. Pass an{" "}
-        <code>id</code> to key it, or Skullet keys it by the page and the
-        markup.
+        visit it stays in memory with its text masked, and wraps within a line
+        or so of the real text. Across visits <code>localStorage</code> holds
+        the layout: each text is a rough width and a count of its typed line
+        breaks (rough above three), drawn back as generic words. The structure,
+        inline sizes, and the classes and attributes your CSS selects by are
+        kept as written, so a status in a class name can be read there. It’s
+        stored once the page is idle, so content that leaves before then isn’t
+        kept for the next visit. Pass an <code>id</code> to key it, or Skullet
+        keys it by the page and the markup.
       </p>
       <CodeBlock
         code={`<Skeleton id="inbox" data={messages}>
@@ -693,7 +693,7 @@ const wipeDown: RevealSpec = {
           React Server Components
         </a>{" "}
         setup. The skeleton is in the streamed HTML, measured before first
-        paint, so it holds the content’s exact space until the content arrives.
+        paint, so it holds the content’s space until the content arrives.
       </p>
       <CodeBlock
         code={`import { SkeletonSuspense } from "skullet/react";

@@ -7,6 +7,7 @@ import {
   MEDIA_TAGS,
   TEXT_TAGS,
 } from "./constants";
+import { native } from "./native";
 import type { Shape } from "./silhouette";
 
 /** A box to draw, relative to the layer it was measured against. */
@@ -267,10 +268,10 @@ const isPainted = (style: CSSStyleDeclaration) =>
   shadowPaints(style.boxShadow) ||
   bordered(style);
 
-const isMedia = (element: Element) => MEDIA.has(element.localName);
+const isMedia = (element: Element) => MEDIA.has(native(element).localName);
 
 const isEmptyText = (element: Element) =>
-  TEXT.has(element.localName) &&
+  TEXT.has(native(element).localName) &&
   !element.firstElementChild &&
   !element.textContent?.trim();
 
@@ -285,12 +286,12 @@ const countLabels = (element: Element) => {
   let nodes = 0;
   while (walker.nextNode()) {
     const node = walker.currentNode;
-    if (node.nodeType === Node.TEXT_NODE) {
+    if (native(node).nodeType === Node.TEXT_NODE) {
       const parent = node.parentElement;
       if (!node.textContent?.trim() || !parent) continue;
       nodes++;
       // Visually hidden text, read to screen readers only
-      const box = parent.getBoundingClientRect();
+      const box = native(parent).getBoundingClientRect();
       if (box.width <= 1 || box.height <= 1) continue;
       range.selectNodeContents(node);
       pieces.push(lineRects(range).filter((r) => r.width || r.height));
@@ -346,7 +347,7 @@ const countLabels = (element: Element) => {
 
 // A painted box around one label (a button, a chip) fills as a block, a card keeps its surface
 const isBlock = (element: Element, style: CSSStyleDeclaration) =>
-  element.hasAttribute(ATTR_BLOCK) ||
+  native(element).hasAttribute(ATTR_BLOCK) ||
   isMedia(element) ||
   (isPainted(style) && countLabels(element) <= 1);
 
@@ -354,24 +355,27 @@ const isBlock = (element: Element, style: CSSStyleDeclaration) =>
 export const changesSkeleton = (root: Element, records: MutationRecord[]) =>
   records.some(({ target, type }) => {
     // A hint's own attributes count: they resize it, or are the hint coming or going
+    const { nodeType, parentElement } = native(target);
     const within =
-      type === "attributes" || target.nodeType !== Node.ELEMENT_NODE
-        ? target.parentElement
+      type === "attributes" || nodeType !== Node.ELEMENT_NODE
+        ? parentElement
         : (target as Element);
-    const hint = within?.closest(`[${ATTR_IGNORE}], [${ATTR_BLOCK}]`);
+    const hint =
+      within && native(within).closest(`[${ATTR_IGNORE}], [${ATTR_BLOCK}]`);
     // One further out is another skeleton's
     return !hint || !root.contains(hint);
   });
 
 // Media clipped by a rounded parent of the same size, like an avatar, takes the parent's corners
 function radiusOf(element: Element, style: CSSStyleDeclaration) {
-  if (parseFloat(style.borderRadius) || !element.parentElement) {
+  const own = native(element);
+  const parent = own.parentElement;
+  if (parseFloat(style.borderRadius) || !parent) {
     return style.borderRadius || "0px";
   }
-  const parent = element.parentElement;
   const parentStyle = getComputedStyle(parent);
-  const a = element.getBoundingClientRect();
-  const b = parent.getBoundingClientRect();
+  const a = own.getBoundingClientRect();
+  const b = native(parent).getBoundingClientRect();
   const same =
     Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1;
   return same && parentStyle.overflow !== "visible"
@@ -386,7 +390,7 @@ function shapeOf(
   element: Element,
   style: CSSStyleDeclaration,
 ): Pick<Shape, "svg" | "width" | "height"> | null {
-  if (element.localName !== "svg" || isPainted(style)) return null;
+  if (native(element).localName !== "svg" || isPainted(style)) return null;
   if (element.hasAttribute(ATTR_BLOCK)) return null;
   const inset = style.boxSizing === "border-box" ? 1 : 0;
   const width =
@@ -444,12 +448,11 @@ function toBars(lines: Line[]): SkeletonRect[] {
 export function markCovered(root: Element, covered: Set<Element>) {
   // Only touched when they change, so a MutationObserver watching `root` settles
   for (const element of root.querySelectorAll(`[${ATTR_COVERED}]`)) {
-    if (!covered.has(element)) element.removeAttribute(ATTR_COVERED);
+    if (!covered.has(element)) native(element).removeAttribute(ATTR_COVERED);
   }
   for (const element of covered) {
-    if (!element.hasAttribute(ATTR_COVERED)) {
-      element.setAttribute(ATTR_COVERED, "");
-    }
+    const own = native(element);
+    if (!own.hasAttribute(ATTR_COVERED)) own.setAttribute(ATTR_COVERED, "");
   }
 }
 
@@ -509,23 +512,23 @@ export function measureSkeleton(
   };
 
   const visit = (parent: Element, clip: Clip) => {
-    for (const node of parent.childNodes) {
-      if (node.nodeType === Node.TEXT_NODE) {
+    for (const node of native(parent).childNodes) {
+      const { nodeType } = native(node);
+      if (nodeType === Node.TEXT_NODE) {
         addText(node as Text, clip);
         continue;
       }
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      if (nodeType !== Node.ELEMENT_NODE) continue;
 
       const element = node as Element;
-      if (element.hasAttribute(ATTR_IGNORE) || element.hasAttribute(ATTR_OWN)) {
-        continue;
-      }
+      const own = native(element);
+      if (own.hasAttribute(ATTR_IGNORE) || own.hasAttribute(ATTR_OWN)) continue;
 
       const style = getComputedStyle(element);
       if (style.display === "none") continue;
 
       if (isBlock(element, style)) {
-        const whole = element.getBoundingClientRect();
+        const whole = own.getBoundingClientRect();
         const visible = clipped(whole, clip);
         if (visible) {
           const box = local(visible);
@@ -561,7 +564,7 @@ export function measureSkeleton(
         style.overflowX !== "visible" || style.overflowY !== "visible";
       visit(
         element,
-        clips ? clipWithin(clip, element.getBoundingClientRect(), style) : clip,
+        clips ? clipWithin(clip, own.getBoundingClientRect(), style) : clip,
       );
     }
   };

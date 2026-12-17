@@ -16,6 +16,7 @@
     fadeOut,
     Ghost,
     inlineScriptTag,
+    keepChoices,
     Memory,
     prefersReducedMotion,
     removeStyles,
@@ -160,6 +161,7 @@
     untrack(() => {
       fromKey = shownKey;
       shownKey = key;
+      if (key === 'skeleton') keepChoices();
       if (!current?.isConnected) return;
       remembered?.save();
       boxes.set(current, boxOf(current));
