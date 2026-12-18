@@ -21,8 +21,7 @@ const STRIPPED = new Set([
   ATTR_COVERED,
 ]);
 
-export const fill = (value: string) =>
-  value.replace(/[A-Z]/g, "X").replace(/[a-z]/g, "x").replace(/\d/g, "0");
+export { fill } from "./dev";
 
 export const isButton = (element: Element) =>
   element.localName === "input" &&

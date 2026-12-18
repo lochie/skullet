@@ -1,3 +1,5 @@
+"use client";
+
 export { SkeletonBox, Skeleton } from "./Skeleton";
 export type { SkeletonBoxProps, SkeletonProps } from "./Skeleton";
 export { SkeletonSuspense } from "./Suspense";

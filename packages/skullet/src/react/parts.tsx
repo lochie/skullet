@@ -25,7 +25,7 @@ import {
   type PaneBox,
 } from "../lib";
 import {
-  REACT_19,
+  isReact19,
   rendersStyles,
   useBoot,
   useReveal,
@@ -49,15 +49,16 @@ export const useStyles = () => {
 export const Styles = () => {
   const { nonce, styles } = useSkullet();
   const [present] = React.useState(
-    () => REACT_19 && typeof document !== "undefined" && hasStyles(),
+    () => isReact19() && typeof document !== "undefined" && hasStyles(),
   );
-  if (!REACT_19 || nonce || styles === false || present) return null;
+  if (!isReact19() || nonce || styles === false || present) return null;
   const hoisted = { href: "skullet", precedence: "medium" };
   return <style {...(hoisted as object)}>{SKULLET_CSS}</style>;
 };
 
 // A boolean from React 19; before it, an unknown attribute that only renders as a string
-export const inert = (REACT_19 ? { inert: true } : { inert: "" }) as object;
+export const inert = () =>
+  (isReact19() ? { inert: true } : { inert: "" }) as object;
 
 type WithOwnSkeleton = {
   Skeleton?: React.ComponentType<Record<string, unknown>>;
@@ -153,7 +154,7 @@ export const Loading = ({
   return (
     <>
       {label && <span {...{ [ATTR_STATUS]: "" }}>{label}</span>}
-      <div ref={ref} {...{ [ATTR_LOADING]: "" }} aria-hidden {...inert}>
+      <div ref={ref} {...{ [ATTR_LOADING]: "" }} aria-hidden {...inert()}>
         <div {...{ [ATTR_GHOST]: "" }}>{swapOwnSkeletons(children)}</div>
         <div {...{ [ATTR_SNAPSHOT]: "" }} />
         <div {...{ [ATTR_LAYER]: "" }} />

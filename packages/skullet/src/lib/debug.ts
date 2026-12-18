@@ -132,6 +132,7 @@ function start() {
 }
 
 function stop() {
+  if (typeof document === "undefined") return;
   host?.shadowRoot?.querySelector(".panel")?.remove();
   document.documentElement.removeAttribute(ATTR_XRAY);
   if ([...entries.keys()].some((reveal) => debugging(reveal))) return;

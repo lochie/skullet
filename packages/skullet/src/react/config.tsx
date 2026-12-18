@@ -30,17 +30,21 @@ export type SkulletConfig = {
   remember?: boolean;
 };
 
-export const REACT_19 = Number(React.version.split(".")[0]) >= 19;
+let react19: boolean | undefined;
+export const isReact19 = () =>
+  (react19 ??= Number(React.version.split(".")[0]) >= 19);
 
+let inlineCSS: string | undefined;
 // Rendered where the provider is, after the page's CSS: no weight, so a class given to a reveal or a box still wins
-const INLINE_CSS = SKULLET_CSS.replace(
-  /^\[skullet-(reveal|bar)\](?= \{)/gm,
-  ":where($&)",
-);
+const getInlineCSS = () =>
+  (inlineCSS ??= SKULLET_CSS.replace(
+    /^\[skullet-(reveal|bar)\](?= \{)/gm,
+    ":where($&)",
+  ));
 
 /** Whether the provider puts the stylesheet in the page: React's server drops the nonce from one it hoists, unless the app's own render call passes it. */
 export const rendersStyles = (styles?: boolean, nonce?: string) =>
-  REACT_19 && !!nonce && styles !== false;
+  isReact19() && !!nonce && styles !== false;
 
 const Config = React.createContext<SkulletConfig>({});
 
@@ -64,7 +68,7 @@ function InlineStyles({ nonce }: { nonce?: string }) {
   React.useInsertionEffect(() => () => stylesLeft(nonce), [nonce]);
   return (
     <style nonce={nonce} suppressHydrationWarning>
-      {INLINE_CSS}
+      {getInlineCSS()}
     </style>
   );
 }

@@ -188,7 +188,7 @@ export class Ghost {
     shadow(this.layer);
 
     this.hadContent = hasContent(this.ghost);
-    if (isDev) checkColorScheme(root);
+    if (isDev()) checkColorScheme(root);
 
     // Turned off after a shape was stored: what was kept goes too, not just what's next
     if (options.remember === false) {

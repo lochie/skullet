@@ -147,7 +147,7 @@ export function Skeleton<T>(props: SkeletonProps<T>) {
       <>
         {label && <span {...{ [ATTR_STATUS]: "" }}>{label}</span>}
         {/* Marked as drawing its own skeleton, so the reveal treats it as one */}
-        <div {...{ [ATTR_OWN]: "" }} aria-hidden {...inert}>
+        <div {...{ [ATTR_OWN]: "" }} aria-hidden {...inert()}>
           {skeleton}
         </div>
       </>
